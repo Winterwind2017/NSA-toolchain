@@ -46,6 +46,7 @@ USAGE = """nsa —— nsa-toolchain 统一入口
   nsa skills check
   nsa fea <case> [参数...]        例如 nsa fea brep-cantilever --part plate --force 100 --png out.png
   nsa render --part plate [--views iso|three] [--svg out.svg] [--png out.png]
+  nsa regression [--json] [--matrix]
   nsa version
 
 工况（nsa fea 后面第一个参数）：
@@ -120,6 +121,8 @@ def main(argv=None) -> int:
         return _run(VIEWER, rest)
     if cmd == "report":
         return _run(REPORT, rest)
+    if cmd == "regression":
+        return _run(os.path.join(SCRIPTS, "run_regression.py"), rest)
     if cmd == "skills":
         sub = rest[0] if rest else "status"
         tail = rest[1:]

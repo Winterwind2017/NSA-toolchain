@@ -54,6 +54,86 @@ def pitch_roll(pressure_angle_deg: float = 20.0) -> float:
     return math.tan(math.radians(pressure_angle_deg))
 
 
+def involute_spur_polygon(
+    module: float,
+    teeth: int,
+    pressure_angle_deg: float = 20.0,
+    flank_samples: int = 16,
+) -> list[tuple[float, float]]:
+    """标准外啮合直齿轮的渐开线齿廓，闭合折线，单位 mm。
+
+    齿侧用 involute_xy。基圆以内只有径向线，齿顶和齿根用圆弧折线。
+    分度圆上的齿厚是半个周节。
+    """
+    if module <= 0 or teeth < 6:
+        raise ValueError("模数必须为正，齿数至少 6")
+    if flank_samples < 4:
+        raise ValueError("齿侧至少 4 个点")
+    pitch_r = module * teeth / 2.0
+    base_r = base_radius_mm(module, teeth, pressure_angle_deg)
+    tip_r = pitch_r + module
+    root_r = max(pitch_r - 1.25 * module, module * 0.2)
+    roll_pitch = pitch_roll(pressure_angle_deg)
+    roll_tip = math.sqrt((tip_r / base_r) ** 2 - 1.0)
+    roll_start = 0.0
+    if root_r > base_r:
+        roll_start = math.sqrt((root_r / base_r) ** 2 - 1.0)
+    rolls = [
+        roll_start + (roll_tip - roll_start) * i / (flank_samples - 1)
+        for i in range(flank_samples)
+    ]
+    if roll_start < roll_pitch < roll_tip and min(abs(item - roll_pitch) for item in rolls) > 1e-9:
+        rolls.append(roll_pitch)
+        rolls.sort()
+    raw = [involute_xy(base_r, roll) for roll in rolls]
+    _px, py = involute_xy(base_r, roll_pitch)
+    pitch_polar = math.atan2(py, _px)
+    half = math.pi / (2.0 * teeth)
+    turn = half - pitch_polar
+
+    def rotate(point: tuple[float, float], angle: float) -> tuple[float, float]:
+        cosine, sine = math.cos(angle), math.sin(angle)
+        return (
+            point[0] * cosine - point[1] * sine,
+            point[0] * sine + point[1] * cosine,
+        )
+
+    right = [rotate(point, turn) for point in raw]
+    if root_r < base_r - 1e-9:
+        angle0 = math.atan2(right[0][1], right[0][0])
+        right = [(root_r * math.cos(angle0), root_r * math.sin(angle0))] + right
+    left_up = [(point[0], -point[1]) for point in right]
+    right_down = list(reversed(right))
+
+    def arc(radius: float, start: float, end: float, count: int = 3) -> list[tuple[float, float]]:
+        while end < start:
+            end += 2.0 * math.pi
+        if end - start > math.pi:
+            end -= 2.0 * math.pi
+        return [
+            (radius * math.cos(start + (end - start) * i / count),
+             radius * math.sin(start + (end - start) * i / count))
+            for i in range(1, count)
+        ]
+
+    tooth = list(left_up)
+    tooth.extend(arc(tip_r, math.atan2(left_up[-1][1], left_up[-1][0]),
+                     math.atan2(right_down[0][1], right_down[0][0]), count=12))
+    tooth.extend(right_down)
+    step = 2.0 * math.pi / teeth
+    points: list[tuple[float, float]] = []
+    for index in range(teeth):
+        placed = [rotate(point, index * step) for point in tooth]
+        points.extend(placed)
+        nxt = rotate(tooth[0], (index + 1) * step)
+        points.extend(arc(
+            root_r,
+            math.atan2(placed[-1][1], placed[-1][0]),
+            math.atan2(nxt[1], nxt[0]),
+        ))
+    return points
+
+
 def involute_xy(base_radius_mm: float, roll: float) -> tuple[float, float]:
     """
     渐开线一点，基圆上 roll=0 时位于 (rb, 0)。

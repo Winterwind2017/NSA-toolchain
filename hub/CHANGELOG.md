@@ -2,6 +2,36 @@
 
 > 只记"对外可见口径"的变化（工具面、判据口径、验收基线）。逐条实现细节看 `git log`。
 
+## v1.5.0 —— 2026-12-01（18 项能力缺口全原生闭环与统一回归）
+
+本机 SolidWorks 2025（33.4.1）真机逐项复核 + 全仓离线回归通过（15 套件 625 passed / 0 failed / 0 errors，340 文件便携路径门禁通过）。所有能力均按几何、特征树或文件读回判定，不轻信接口返回值；不引入外部仓库源码或第三方桌面安装包。
+
+### 零件、孔与公差读取
+- **渐开线直齿轮实体**（`sw_involute_gear`）：基于 `design_calc.gear` 标准渐开线坐标拉伸并贯穿轴孔，真机 m=2、z=24、齿宽 10 mm、轴孔 10 mm 读回体积 17175.394 mm³、齿顶圆 52.003 mm、轴孔 10.000 mm。
+- **圆孔未生成诊断**（`sw_hole_miss`）：切除落空时记录草图/选择/实体快照并返回 `SW_HOLE_NOT_CREATED`（`retryable=False`），绝不静默做第二次切除。
+- **已显示尺寸公差只读提取**（`sw_dimension_tolerance`）：只读零件双向线性公差，40 +0.02/-0.01 mm 读回一致且不修改模型。
+- **钻孔面板**（`sw_drilling_panel`）：从圆柱/平面几何提取四孔中心坐标与 X/Y 基准候选，孔型、公差与基准一律保持未确认。
+
+### 焊件、钣金、打包与开放格式
+- **焊件 45° 斜接与切割清单**（`sw_mitered_frame`、`sw_weldment_cut_list`）：4 根构件 8 个 45° 端面，真机更新并读回切割清单分组、数量（2+2）、长度（220/140 mm）和 45° 角度。
+- **钣金原生展开 DXF**（`sw_flat_pattern_dxf`、`sw_export_flat_pattern`）：走 SolidWorks 原生 `IPartDoc.ExportToDWG2(Action=1, Options=1|4)`（不调用会卡死的 `ExportFlatPatternView`），导出 20354 字节原生 DXF，`ezdxf` 读回 4 条连续外形线（100×60 mm）与 1 条 `HIDDEN` 折弯线（100 mm）；重开后板厚 2 mm、折弯半径 2 mm、K 因子 0.5 全部保留。
+- **装配体原生 Pack and Go**（`sw_pack_and_go`）：主路径使用 SolidWorks 原生 `IModelDocExtension.GetPackAndGo` + `SavePackAndGo`（绕开 `%TEMP%` 目录过滤坑点，保留 `%TEMP%` 回退并在 `detail.engine` 如实标记），真机一次性打包改名 3 个文档（`statuses=[0,0,0]`），重开后配合不变、旧文件 SHA-256 不变、改名零件可单独打开。
+- **无 SolidWorks 开放格式导出**（`acadkit.brep.open_formats`）：同一 B-rep 几何离线写出 STEP / IGES / BREP / STL / OBJ / GLB 并附 SHA-256 与体积/三角面/包围盒独立校验。
+
+### 工程图、运动、原生筋与 CNC 圆角/减重
+- **模型尺寸进工程图复核**（`sw_model_dimensions`）：只插入模型已有尺寸，复核重叠与尺寸链闭合。
+- **投影公差带框下毫米高度**（`sw_projected_zone`）：同时写入并读回 `SetPTZHeight2`（`(True, "12")`）与 1-based `InsertBelowFrameTextAt(1, "12 mm")`（`GetBelowFrameTextLineCount=1`、`"12 mm"`），工程图保存关闭重开后全部保留。
+- **新建运动算例旋转马达**（`sw_rotary_motor`）：新建运动算例加载 2 rad/s 旋转马达，通过零件朝向读回转角（0.5 s→57.3°、1.0 s→114.59°）并校验结果未过期。
+- **原生筋**（`sw_rib`）：真机特征树类型为 `Rib`，体积增量 3600 mm³ 与 ½×30×40×6 一致，保存重开后保持不变（与三角形拉伸 `sw_triangular_rib` 区分登记）。
+- **CNC 圆角与减重 6 小项**：面圆角（`sw_face_fillet`）、退刀圆角（`sw_setback_fillet`）、语义选边圆角（`sw_semantic_fillet`）、减重口袋与长圆槽（`sw_pocket_slot`）、单边可变半径圆角（`sw_variable_fillet`，采用 `Options=7` + 边 mark 1 + 点参考 mark 256，两端与控制点均读回且保存重开保留）、保持线圆角（`sw_hold_line_fillet`，mark 2/4/32 + `Options=16`，圆角精确停在保持线且体积对齐偏移量）。
+
+### AutoCAD 离线检查/预览、窗口预览台、进程内插件与全仓回归
+- **DXF 制图检查报告**（`acadkit.dxf.review` / `acadkit dxf-review` / `acadkit_dxf_review`）：核查单位、A0–A4 图框、标题栏、字高、文字重叠、尺寸与假尺寸，输出带源文件 SHA-256 与实体句柄证据的 JSON + Markdown 报告。
+- **无 AutoCAD 的 DXF 预览**（`acadkit.dxf.preview` / `acadkit dxf-preview` / `acadkit_dxf_preview`）：只读无头渲染 PNG/SVG，不修改源文件、不覆盖旧文件（独占写入），不可绘制实体逐条记入警告。
+- **NSA 窗口预览台**（`swkit.preview.run_preview_workbench` / `sw_preview_workbench`）：任务态仅抓取唯一 `SLDWORKS.exe` 窗口，抓不到时固定显示「预览不可用」且绝不回退抓取桌面。
+- **SolidWorks 进程内插件**（`kernels/sw/addin/Nsa.SwAddin` / `swkit.verified.addin` / `sw_inproc_addin`）：x64 .NET 4.x `ISwAddin`，支持 HKCU 用户级免管理员 COM 注册，真机在 `SLDWORKS.exe` 进程内加载并验证 `ICommandManager`（3 条命令）、WinForms 任务窗格、`IPropertyManagerPage2` 激活关闭以及 `UnloadAddIn` 干净卸载。
+- **全仓统一离线回归入口**（`scripts/run_regression.py` / `nsa regression`）：覆盖 1–17 项能力矩阵与全部 6 大内核、`design`、`hub`、`scripts`、5 个技能包与便携路径门禁（625 passed，0 failed）。
+
 ## v1.4.2 —— 2026-11-25（整圆圆角）
 
 本机 SolidWorks 2025（33.4.1）：

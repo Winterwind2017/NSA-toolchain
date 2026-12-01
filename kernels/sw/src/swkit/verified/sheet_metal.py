@@ -181,34 +181,271 @@ def flat_pattern_info(doc: Any) -> Dict[str, Any]:
     return out
 
 
-def export_flat_pattern(doc: Any, path: str = "") -> Dict[str, Any]:
-    """导出展开图（DXF）。判据：文件含 `SECTION`。"""
-    out = _result("sw_export_flat_pattern", "IModelDoc2.SaveAs(DXF)")
-    target = os.path.abspath(path or os.path.join(
-        os.path.expanduser("~"), ".swkit", "export", "flat.dxf"))
+def read_sheet_parameters(doc: Any) -> Dict[str, Any]:
+    """读钣金特征上的板厚、折弯半径和 K 因子。"""
+    from ._common import com_doc
+    _sw, md = com_doc()
+    feature = md.FirstFeature()
+    while feature is not None:
+        kind = feature.GetTypeName2
+        if callable(kind):
+            try:
+                kind = kind()
+            except TypeError:
+                pass
+        if kind == "SheetMetal":
+            data = feature.GetDefinition
+            if callable(data):
+                try:
+                    data = data()
+                except TypeError:
+                    pass
+            specific = data.QueryInterface(_sw.ISheetMetalFeatureData)
+            return {
+                "thickness_mm": round(float(specific.Thickness) * 1000.0, 4),
+                "bend_radius_mm": round(float(specific.BendRadius) * 1000.0, 4),
+                "k_factor": round(float(specific.KFactor), 4),
+            }
+        nxt = feature.GetNextFeature
+        feature = nxt() if callable(nxt) else nxt
+    return {}
+
+
+def _dxf_lines(path: str) -> List[Dict[str, float]]:
+    rows = open(path, encoding="latin1", errors="ignore").read().splitlines()
+    lines = []
+    for index, row in enumerate(rows):
+        if row.strip() != "LINE":
+            continue
+        values: Dict[str, str] = {}
+        cursor = index + 1
+        while cursor < len(rows) - 1 and not (rows[cursor].strip() == "0" and cursor > index + 1):
+            code = rows[cursor].strip()
+            if code in ("8", "10", "20", "11", "21"):
+                values[code] = rows[cursor + 1].strip()
+            cursor += 2
+        if not all(key in values for key in ("10", "20", "11", "21")):
+            continue
+        lines.append({
+            "layer": values.get("8", "0"),
+            "x1": float(values["10"]), "y1": float(values["20"]),
+            "x2": float(values["11"]), "y2": float(values["21"]),
+        })
+    return lines
+
+
+def _write_dxf(path: str, lines: List[Dict[str, float]]) -> None:
+    chunks = ["0", "SECTION", "2", "ENTITIES"]
+    for line in lines:
+        chunks.extend([
+            "0", "LINE", "8", str(line["layer"]),
+            "10", "%.4f" % line["x1"], "20", "%.4f" % line["y1"],
+            "11", "%.4f" % line["x2"], "21", "%.4f" % line["y2"],
+        ])
+    chunks.extend(["0", "ENDSEC", "0", "EOF"])
+    with open(path, "w", encoding="ascii") as handle:
+        handle.write("\n".join(chunks) + "\n")
+
+
+def _flat_pattern_feature(doc: Any):
+    for feat in iter_features(doc):
+        if str(val(feat, "GetTypeName2")) == "FlatPattern":
+            return feat
+    return None
+
+
+def _sketch_lines_mm(feat: Any) -> List[Dict[str, float]]:
+    specific = val(feat, "GetSpecificFeature2")
+    if specific is None:
+        return []
+    raw = val(specific, "GetSketchSegments") or []
+    try:
+        raw = list(raw)
+    except TypeError:
+        return []
+    lines = []
+    for segment in raw:
+        start = val(segment, "GetStartPoint2")
+        finish = val(segment, "GetEndPoint2")
+        if start is None or finish is None:
+            continue
+        lines.append({
+            "x1": round(float(val(start, "X")) * 1000.0, 4),
+            "y1": round(float(val(start, "Y")) * 1000.0, 4),
+            "x2": round(float(val(finish, "X")) * 1000.0, 4),
+            "y2": round(float(val(finish, "Y")) * 1000.0, 4),
+        })
+    return lines
+
+
+def _body_size_mm(doc: Any) -> List[float]:
+    from ._common import bodies
+    for body in bodies(doc, 0):
+        box = list(val(wrap(body), "GetBodyBox") or [])
+        if len(box) >= 6:
+            return [round(abs(float(box[i + 3]) - float(box[i])) * 1000.0, 3) for i in range(3)]
+    return []
+
+
+def _line_length(line: Dict[str, float]) -> float:
+    return ((line["x2"] - line["x1"]) ** 2 + (line["y2"] - line["y1"]) ** 2) ** 0.5
+
+
+def _parse_native_dxf(path: str) -> Dict[str, Any]:
+    """独立解析 SolidWorks 原生导出的平展 DXF，提取轮廓线、折弯线与 2D 包围盒。"""
+    import ezdxf
+
+    doc = ezdxf.readfile(path)
+    msp = doc.modelspace()
+    lines: List[Dict[str, Any]] = []
+    xs: List[float] = []
+    ys: List[float] = []
+    for ent in msp:
+        etype = ent.dxftype()
+        lt = str(ent.dxf.get("linetype", "Continuous") or "Continuous")
+        layer = str(ent.dxf.get("layer", "0") or "0")
+        if etype == "LINE":
+            x1, y1 = float(ent.dxf.start.x), float(ent.dxf.start.y)
+            x2, y2 = float(ent.dxf.end.x), float(ent.dxf.end.y)
+            xs.extend([x1, x2])
+            ys.extend([y1, y2])
+            lines.append({
+                "x1": round(x1, 4), "y1": round(y1, 4),
+                "x2": round(x2, 4), "y2": round(y2, 4),
+                "length_mm": round(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5, 4),
+                "linetype": lt, "layer": layer,
+            })
+        elif etype == "ARC":
+            c = ent.dxf.center
+            r = float(ent.dxf.radius)
+            xs.extend([float(c.x) - r, float(c.x) + r])
+            ys.extend([float(c.y) - r, float(c.y) + r])
+        elif etype == "CIRCLE":
+            c = ent.dxf.center
+            r = float(ent.dxf.radius)
+            xs.extend([float(c.x) - r, float(c.x) + r])
+            ys.extend([float(c.y) - r, float(c.y) + r])
+    bbox_mm = [round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3)] if xs and ys else []
+    min_x, max_x = (min(xs), max(xs)) if xs else (0.0, 0.0)
+    min_y, max_y = (min(ys), max(ys)) if ys else (0.0, 0.0)
+    bend_lines = []
+    outline_lines = []
+    for ln in lines:
+        lt_up = ln["linetype"].upper()
+        layer_up = ln["layer"].upper()
+        is_bend_style = (lt_up not in ("CONTINUOUS", "BYLAYER", "BYBLOCK")) or ("BEND" in layer_up)
+        # 严格位于外接矩形内部（不贴四条外边界）的线段也是折弯线
+        tol = 0.2
+        on_outer = (
+            (abs(ln["x1"] - min_x) < tol and abs(ln["x2"] - min_x) < tol)
+            or (abs(ln["x1"] - max_x) < tol and abs(ln["x2"] - max_x) < tol)
+            or (abs(ln["y1"] - min_y) < tol and abs(ln["y2"] - min_y) < tol)
+            or (abs(ln["y1"] - max_y) < tol and abs(ln["y2"] - max_y) < tol)
+        )
+        if is_bend_style or not on_outer:
+            bend_lines.append(ln)
+        else:
+            outline_lines.append(ln)
+    return {
+        "entity_count": len(msp),
+        "lines": lines,
+        "outline_lines": outline_lines,
+        "bend_lines": bend_lines,
+        "bbox_mm": bbox_mm,
+    }
+
+
+def flat_pattern_dxf(doc: Any, path: str, options: int = 1 | 4) -> Dict[str, Any]:
+    """用 SolidWorks 原生 `IPartDoc.ExportToDWG2` 导出钣金平展 DXF（含外形与折弯线）。
+
+    说明：
+    * 不调用会卡住的旧接口 `ExportFlatPatternView`；
+    * `ExportToDWG2` 要求 `ModelName` 为磁盘上已保存的 `.sldprt` 路径，若文档未保存则先存到临时文件；
+    * `Action=1`（`swExportToDWG_ExportSheetMetal`），`SheetMetalOptions=1|4`（外形几何 + 折弯线）。
+    """
+    import tempfile
+
+    out = _result("sw_flat_pattern_dxf", "IPartDoc.ExportToDWG2(Action=1, Options=5)")
+    target = os.path.abspath(path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     if os.path.exists(target):
-        try:
-            os.remove(target)
-        except OSError:
-            pass
-    try:
+        os.remove(target)
+    params = read_sheet_parameters(doc)
+    flat = _flat_pattern_feature(doc)
+    if flat is None or not params:
+        out["detail"]["error"] = "没有钣金平展型式"
+        out["detail"]["parameters"] = params
+        return out
+
+    folded = _body_size_mm(doc)
+    model_path = str(val(doc, "GetPathName") or "")
+    if not model_path or not os.path.isfile(model_path):
+        tmp_part = os.path.join(tempfile.mkdtemp(prefix="nsa-sm-src-"), "sheet_part.sldprt")
         from ._common import com_doc
         _sw, md = com_doc()
-        md.SaveAs(target)
-    except Exception as exc:                        # noqa: BLE001
-        out["detail"]["error"] = "%s: %s" % (type(exc).__name__, exc)
+        md.Extension.SaveAs(tmp_part, 0, 1, None, 0, 0)
+        model_path = tmp_part
+
+    try:
+        exported_ret = bool(doc.ExportToDWG2(
+            target, model_path, 1, True, None, False, False, int(options), None,
+        ))
+    except Exception as exc:  # noqa: BLE001
+        out["detail"]["error"] = "ExportToDWG2 失败：%s" % exc
         return out
-    size = os.path.getsize(target) if os.path.exists(target) else 0
-    head = b""
-    if size:
-        with open(target, "rb") as fh:
-            head = fh.read(64)
-    out["detail"] = {"path": target, "bytes": size,
-                     "has_section": b"SECTION" in head}
-    out["checks"] = {"file_exists": size > 0, "dxf_signature": b"SECTION" in head}
-    out["ok"] = all(out["checks"].values())
+
+    size = os.path.getsize(target) if os.path.isfile(target) else 0
+    if size == 0:
+        out["detail"].update({"error": "ExportToDWG2 未写出 DXF 文件", "returned": exported_ret,
+                              "model_path": model_path})
+        return out
+
+    head = open(target, "rb").read(256)
+    parsed = _parse_native_dxf(target)
+    outline = parsed["outline_lines"]
+    bend = parsed["bend_lines"]
+    bbox_mm = parsed["bbox_mm"]
+    bend_length = max((ln["length_mm"] for ln in bend), default=0.0)
+
+    # 校验 2D 展开尺寸与折弯态 3D 包围盒有明显展开变化
+    unfolded = False
+    if len(folded) == 3 and len(bbox_mm) == 2:
+        folded_xy = sorted(folded)[1:]  # 折弯态最大的两个维度
+        unfolded = any(abs(a - b) > 1.0 for a, b in zip(sorted(bbox_mm), folded_xy))
+
+    checks = {
+        "exported": size > 0 and b"SECTION" in head,
+        "outline": len(outline) >= 4 and len(bbox_mm) == 2 and min(bbox_mm) > 1.0,
+        "bend_line": len(bend) >= 1 and bend_length > 1.0,
+        "parameters_valid": params.get("thickness_mm", 0) > 0 and params.get("bend_radius_mm", 0) > 0,
+        "unfolded": unfolded,
+    }
+    out["checks"] = checks
+    out["detail"] = {
+        "path": target,
+        "model_path": model_path,
+        "bytes": size,
+        "returned": exported_ret,
+        "parameters": params,
+        "folded_mm": folded,
+        "flat_dxf_bbox_mm": bbox_mm,
+        "entity_count": parsed["entity_count"],
+        "outline_lines": len(outline),
+        "bend_lines": len(bend),
+        "bend_length_mm": round(bend_length, 3),
+    }
+    out["ok"] = all(checks.values())
+    out["status"] = "verified" if out["ok"] else "unverified"
     return out
+
+
+def export_flat_pattern(doc: Any, path: str = "") -> Dict[str, Any]:
+    """原生 SolidWorks 钣金展开图导出（`IPartDoc.ExportToDWG2`）。"""
+    target = os.path.abspath(path or os.path.join(
+        os.path.expanduser("~"), ".swkit", "export", "flat.dxf"))
+    res = flat_pattern_dxf(doc, target)
+    res["tool"] = "sw_export_flat_pattern"
+    return res
 def _sm_kinds(doc: Any) -> List[str]:
     from ._common import iter_features
     want = ("SheetMetal", "ProcessBends", "FlatPattern", "SMBaseFlange",

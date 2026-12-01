@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -25,7 +26,7 @@ BEGIN = "<!-- gen:capabilities:BEGIN -->"
 END = "<!-- gen:capabilities:END -->"
 
 KERNEL_REPO = "https://github.com/Winterwind2017/autoshopkit"
-KERNEL_DIR = os.environ.get("AUTOSHOPKIT_SRC") or str(Path(__file__).resolve().parents[4] / "kernels" / "autoshop")
+KERNEL_DIR = os.environ.get("AUTOSHOPKIT_SRC") or str(Path(__file__).resolve().parents[3] / "kernels" / "autoshop")
 
 FAMILY_LABEL = {
     "proj": "工程文件（离线）",

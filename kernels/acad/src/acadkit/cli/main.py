@@ -252,6 +252,50 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     return 0 if ok else 4
 
 
+def cmd_dxf_review(args: argparse.Namespace) -> int:
+    from ..dxf.review import render_markdown, review_dxf, write_report
+
+    rules: Dict[str, Any] = {}
+    if args.rules:
+        with open(args.rules, encoding="utf-8") as fh:
+            rules = json.load(fh)
+    if args.sheet:
+        rules["sheet_size"] = args.sheet
+    if args.orientation:
+        rules["orientation"] = args.orientation
+    report = review_dxf(args.dxf_path, rules=rules)
+    if args.out_dir:
+        report["artifacts"] = write_report(report, args.out_dir)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(render_markdown(report))
+    return 0 if report["ok"] else 1
+
+
+def cmd_dxf_preview(args: argparse.Namespace) -> int:
+    from ..dxf.preview import preview_dxf
+
+    result = preview_dxf(
+        args.dxf_path,
+        args.out_path,
+        layout=args.layout,
+        dpi=args.dpi,
+        background=args.background,
+        on_exists=args.on_exists,
+    )
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        out = result["output"]
+        st = result["stats"]
+        print(f"预览已生成: {out['path']} ({out['format'].upper()}, {out['size_bytes']} bytes, "
+              f"rendered={st['rendered_entities']}, warnings={st['warning_count']})")
+        for w in result["warnings"]:
+            print(f"  [WARN] {w['type']} ({w['handle']}): {w['reason']}")
+    return 0 if result["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="acadkit",
                                 description="AutoCAD 自动化内核（%s）" % __version__)
@@ -308,6 +352,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("selftest", help="离线自检（不需要 AutoCAD）")
     s.set_defaults(func=cmd_selftest)
+
+    s = sub.add_parser("dxf-review", help="按图幅规则检查 DXF 并生成可复核报告（离线）")
+    s.add_argument("dxf_path", help="待检查的 DXF 文件路径")
+    s.add_argument("--sheet", help="图幅代号，如 A4/A3/A2/A1/A0")
+    s.add_argument("--orientation", choices=["landscape", "portrait"], help="图幅方向")
+    s.add_argument("--rules", help="JSON 规则文件路径")
+    s.add_argument("--out-dir", help="可选：输出 JSON 与 Markdown 报告目录")
+    s.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    s.set_defaults(func=cmd_dxf_review)
+
+    s = sub.add_parser("dxf-preview", help="不打开 AutoCAD 只读生成 DXF 预览图（默认不覆盖旧文件）")
+    s.add_argument("dxf_path", help="源 DXF 文件路径（只读）")
+    s.add_argument("out_path", help="输出预览路径（.png 或 .svg）")
+    s.add_argument("--layout", default="Model", help="布局名称，默认 Model")
+    s.add_argument("--dpi", type=int, default=180, help="PNG 分辨率，默认 180")
+    s.add_argument("--background", choices=["white", "black"], default="white")
+    s.add_argument("--on-exists", choices=["rename", "error"], default="rename",
+                   help="输出已存在时的策略：rename（自动编号）或 error（直接拒绝），绝不覆盖旧文件")
+    s.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    s.set_defaults(func=cmd_dxf_preview)
     return p
 
 

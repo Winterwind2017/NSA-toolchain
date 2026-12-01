@@ -13,6 +13,7 @@ import argparse
 import inspect
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -27,7 +28,7 @@ BEGIN = "<!-- gen:capabilities:BEGIN -->"
 END = "<!-- gen:capabilities:END -->"
 
 KERNEL_REPO = "https://github.com/Winterwind2017/codesyskit"
-KERNEL_DIR = os.environ.get("CODESYSKIT_SRC") or str(Path(__file__).resolve().parents[4] / "kernels" / "codesys")
+KERNEL_DIR = os.environ.get("CODESYSKIT_SRC") or str(Path(__file__).resolve().parents[3] / "kernels" / "codesys")
 
 FAMILY_LABEL = {
     "svc": "常驻服务（进程/协议）",

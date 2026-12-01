@@ -193,20 +193,168 @@ def profile_configurations(app: Any, path: str) -> List[str]:
     return names
 
 
-def read_cut_list(doc: Any) -> Dict[str, Any]:
-    """读焊件切割清单特征。没有清单就失败，不编一条方管。"""
-    rows = []
-    for feat in iter_features(doc):
-        kind = str(val(feat, "GetTypeName2"))
-        if "cutlist" not in kind.lower() and "weldmentcutlist" not in kind.lower():
+def _com_value(obj: Any, name: str) -> Any:
+    value = getattr(obj, name)
+    if not callable(value):
+        return value
+    try:
+        return value()
+    except TypeError:
+        return value
+
+
+def _miter_faces(doc: Any) -> Dict[str, int]:
+    """端面法向和杆件轴线夹角 45° 时，点积是 0.707。"""
+    from ._common import bodies, faces_of
+    bodies_n = 0
+    miter = 0
+    for body in bodies(doc, 0):
+        bodies_n += 1
+        box = list(val(body, "GetBodyBox") or [])
+        if len(box) < 6:
             continue
-        rows.append({"name": str(val(feat, "Name")), "type": kind})
+        extents = [abs(float(box[i + 3]) - float(box[i])) for i in range(3)]
+        axis = max(range(3), key=lambda index: extents[index])
+        direction = [0.0, 0.0, 0.0]
+        direction[axis] = 1.0
+        for face in faces_of(body):
+            normal = list(val(face, "Normal") or [])
+            if len(normal) < 3:
+                continue
+            dot = abs(sum(float(normal[i]) * direction[i] for i in range(3)))
+            if 0.65 <= dot <= 0.78:
+                miter += 1
+    return {"bodies": bodies_n, "miter_faces": miter}
+
+
+def apply_miter(doc: Any) -> Dict[str, Any]:
+    """把结构构件的角部处理改成斜接。类型 1 是 45° 斜接。"""
+    from comtypes import POINTER
+    out: Dict[str, Any] = {
+        "ok": False, "tool": "sw_mitered_frame",
+        "api": "IStructuralMemberFeatureData.CornerTreatmentType=1",
+        "status": "unverified", "detail": {}, "checks": {},
+    }
+    _sw, md = com_doc()
+    null_component = POINTER(_sw.IComponent2)()
+    feature = md.FirstFeature()
+    changed = False
+    while feature is not None:
+        if "member" in str(_com_value(feature, "GetTypeName2")).lower():
+            data = _com_value(feature, "GetDefinition").QueryInterface(
+                _sw.IStructuralMemberFeatureData)
+            if not data.AccessSelections(md, null_component):
+                out["detail"]["error"] = "AccessSelections 失败"
+                return out
+            try:
+                data.ApplyCornerTreatment = True
+                data.CornerTreatmentType = 1
+                changed = bool(feature.ModifyDefinition(data, md, null_component))
+            finally:
+                try:
+                    data.ReleaseSelectionAccess()
+                except Exception:  # noqa: BLE001
+                    pass
+        feature = _com_value(feature, "GetNextFeature")
+    if changed:
+        try:
+            md.ForceRebuild3(False)
+        except Exception:  # noqa: BLE001
+            pass
+    faces = _miter_faces(doc)
+    out["detail"].update(faces)
+    out["detail"]["changed"] = changed
+    out["checks"] = {
+        "changed": changed,
+        "four_bodies": faces["bodies"] == 4,
+        "miter_faces": faces["miter_faces"] >= 8,
+    }
+    out["ok"] = all(out["checks"].values())
+    return out
+
+
+def _number(text: Any) -> float:
+    cleaned = str(text).replace("°", "").replace('"', "").strip()
+    return float(cleaned)
+
+
+def _cut_rows(doc: Any) -> List[Dict[str, Any]]:
+    _sw, md = com_doc()
+    feature = md.FirstFeature()
+    while feature is not None:
+        if str(_com_value(feature, "GetTypeName2")) == "SolidBodyFolder":
+            folder = _com_value(feature, "GetSpecificFeature2").QueryInterface(_sw.IBodyFolder)
+            folder.UpdateCutList()
+            break
+        feature = _com_value(feature, "GetNextFeature")
+    rows = []
+    feature = md.FirstFeature()
+    while feature is not None:
+        if str(_com_value(feature, "GetTypeName2")) == "CutListFolder":
+            manager = _com_value(feature, "CustomPropertyManager").QueryInterface(
+                _sw.ICustomPropertyManager)
+            length = _number(manager.Get5("长度", False)[1])
+            angle1 = _number(manager.Get5("角度1", False)[1])
+            angle2 = _number(manager.Get5("角度2", False)[1])
+            quantity = int(_number(manager.Get5("QUANTITY", False)[1]))
+            rows.append({
+                "name": str(_com_value(feature, "Name")),
+                "length_mm": length,
+                "angle1_deg": angle1,
+                "angle2_deg": angle2,
+                "quantity": quantity,
+            })
+        feature = _com_value(feature, "GetNextFeature")
+    return rows
+
+
+def read_cut_list(doc: Any) -> Dict[str, Any]:
+    """更新并读切割清单。没有清单，或读不到长度、数量、角度，就不算通过。"""
+    try:
+        rows = _cut_rows(doc)
+        error = ""
+    except Exception as exc:  # noqa: BLE001
+        rows = []
+        error = "%s: %s" % (type(exc).__name__, exc)
+    checks = {
+        "cut_list_present": bool(rows),
+        "length_read": bool(rows) and all(row["length_mm"] > 0 for row in rows),
+        "quantity_read": bool(rows) and all(row["quantity"] >= 1 for row in rows),
+        "angle_read": bool(rows) and all(row["angle1_deg"] > 0 and row["angle2_deg"] > 0 for row in rows),
+    }
     return {
-        "ok": bool(rows),
+        "ok": all(checks.values()),
         "tool": "sw_weldment_cut_list",
-        "api": "IFeature.GetTypeName2",
-        "status": "unverified",
+        "api": "IBodyFolder.UpdateCutList + ICustomPropertyManager.Get5",
+        "status": "verified" if all(checks.values()) else "unverified",
         "items": rows,
-        "checks": {"cut_list_present": bool(rows)},
-        "errors": [] if rows else ["没有切割清单特征"],
+        "checks": checks,
+        "errors": [] if not error else [error],
+    }
+
+
+def mitered_frame(doc: Any) -> Dict[str, Any]:
+    """四根矩形框构件做 45° 斜接，并读切割清单的分组、数量、长度和角度。"""
+    miter = apply_miter(doc)
+    listed = read_cut_list(doc)
+    rows = list(listed.get("items") or [])
+    angles_ok = bool(rows) and all(
+        abs(row["angle1_deg"] - 45.0) <= 0.5 and abs(row["angle2_deg"] - 45.0) <= 0.5
+        for row in rows)
+    quantity_ok = len(rows) >= 2 and sum(row["quantity"] for row in rows) == 4
+    checks = {
+        "four_bodies": miter["checks"].get("four_bodies", False),
+        "miter_faces": miter["checks"].get("miter_faces", False),
+        "two_groups": len(rows) >= 2,
+        "angles_45": angles_ok,
+        "quantity_four": quantity_ok,
+        "lengths": listed["checks"].get("length_read", False),
+    }
+    return {
+        "ok": all(checks.values()),
+        "tool": "sw_mitered_frame",
+        "api": "CornerTreatmentType=1 + cut list Get5",
+        "status": "verified" if all(checks.values()) else "unverified",
+        "detail": {"miter": miter.get("detail"), "items": rows},
+        "checks": checks,
     }

@@ -31,8 +31,12 @@ try:
 except Exception:                                     # noqa: BLE001
     has_pv = False
 
+has_ccx = R.find_ccx() is not None
+
 need = pytest.mark.skipif(not (has_brep and has_pv),
                           reason="缺 cadquery/pyvista")
+need_fea = pytest.mark.skipif(not (has_brep and has_pv and has_ccx),
+                              reason="缺 cadquery/pyvista/ccx")
 
 
 def _tmp() -> str:
@@ -110,7 +114,7 @@ def test_auto_scale_grows_when_disp_shrinks() -> None:
     assert V.auto_scale(mesh, small) > V.auto_scale(mesh, big)
 
 
-@need
+@need_fea
 def test_deformed_png_from_fea_result() -> None:
     from acadkit.fea import brep_bridge as BB
     d = _tmp()
@@ -126,7 +130,7 @@ def test_deformed_png_from_fea_result() -> None:
     assert st["color_spread"] > 10, "云图应有颜色分布，而不是单色块"
 
 
-@need
+@need_fea
 def test_cli_png_written_for_every_solving_branch() -> None:
     """--png 不能在某些分支被静默忽略：bracket / stepped 都走各自分支。"""
     import subprocess

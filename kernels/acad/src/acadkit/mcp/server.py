@@ -123,6 +123,37 @@ def build_server():
         return _run_caps(only=only, params=params, keep=keep,
                          case_timeout=case_timeout)
 
+    @mcp.tool()
+    def acadkit_dxf_review(dxf_path: str,
+                           rules: Optional[Dict[str, Any]] = None,
+                           out_dir: str = "") -> Dict[str, Any]:
+        """离线 DXF 制图检查报告（图幅/标题栏/文字字高与重叠/尺寸/覆盖假尺寸），不依赖 AutoCAD。"""
+        from ..dxf.review import review_dxf, write_report
+
+        report = review_dxf(dxf_path, rules=rules)
+        if out_dir:
+            report["artifacts"] = write_report(report, out_dir)
+        return report
+
+    @mcp.tool()
+    def acadkit_dxf_preview(dxf_path: str,
+                            out_path: str,
+                            layout: str = "Model",
+                            dpi: int = 180,
+                            background: str = "white",
+                            on_exists: str = "rename") -> Dict[str, Any]:
+        """不打开 AutoCAD，只读 DXF 并渲染 PNG/SVG 预览图；打不开的实体记警告，绝不覆盖旧文件。"""
+        from ..dxf.preview import preview_dxf
+
+        return preview_dxf(
+            dxf_path,
+            out_path,
+            layout=layout,
+            dpi=dpi,
+            background=background,
+            on_exists=on_exists,
+        )
+
     return mcp
 
 

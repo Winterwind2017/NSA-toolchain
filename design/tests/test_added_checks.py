@@ -89,6 +89,26 @@ def test_critical_speed_uses_ballscrew_formula():
     assert check["ok"] is False
 
 
+def test_involute_spur_polygon_keeps_pitch_thickness():
+    points = gear.involute_spur_polygon(2.0, 24)
+    tip = 2.0 * (24 + 2) / 2.0
+    root = 2.0 * (24 - 2.5) / 2.0
+    radii = [math.hypot(x, y) for x, y in points]
+    assert abs(max(radii) - tip) < 1e-6
+    assert abs(min(radii) - root) < 1e-6
+    half = math.pi / (2.0 * 24)
+    step = 2.0 * math.pi / 24
+    pitch = min(points, key=lambda point: abs(math.hypot(*point) - 24.0))
+    angle = math.atan2(pitch[1], pitch[0])
+
+    def apart(left: float, right: float) -> float:
+        delta = abs(left - right) % (2.0 * math.pi)
+        return min(delta, 2.0 * math.pi - delta)
+
+    nearest = min(apart(angle, index * step) for index in range(24))
+    assert abs(nearest - half) < 1e-6
+
+
 def test_involute_hits_base_and_pitch_circle():
     rb = gear.base_radius_mm(2.0, 30, 20.0)
     assert abs(rb - 30.0 * math.cos(math.radians(20.0))) < 1e-9

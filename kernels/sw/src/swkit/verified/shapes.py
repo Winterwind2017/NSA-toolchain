@@ -179,6 +179,179 @@ def gear(doc: Any, module: float = 2.0, teeth: int = 12, thickness_mm: float = 8
     return result
 
 
+def _without_sketch_inference(doc: Any, draw) -> None:
+    """只关草图推理。自动关系留着，端点才能接上；推理会把靠近坐标轴的边吸走。"""
+    from ..core.com import dispatch
+    flags = (249,)  # swSketchInference
+    solid = dispatch("SldWorks.Application")
+    previous = []
+    for target in (solid, doc):
+        for code in flags:
+            try:
+                previous.append((target, code, bool(target.GetUserPreferenceToggle(code))))
+                target.SetUserPreferenceToggle(code, False)
+            except Exception:  # noqa: BLE001
+                continue
+    try:
+        draw()
+    finally:
+        for target, code, enabled in reversed(previous):
+            try:
+                target.SetUserPreferenceToggle(code, enabled)
+            except Exception:  # noqa: BLE001
+                continue
+
+
+def _draw_closed_lines(doc: Any, points: Sequence[Point]) -> None:
+    import pythoncom
+    import win32com.client as win32
+    from .sketch_ops import app, create_sketch
+    create_sketch(doc)
+    flat: list = []
+    for x, y in list(points) + [points[0]]:
+        flat.extend((x / 1000.0, y / 1000.0, 0.0))
+    array = win32.VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R8, flat)
+    segment = app()._sm.CreateSpline2(array, False)
+    if segment is None:
+        raise RuntimeError("渐开线样条没有画出来")
+
+
+def _gear_math():
+    root = os_path()
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from design_calc.gear import involute_spur_polygon
+    return involute_spur_polygon
+
+
+def _cylinder_diameters_mm(doc: Any) -> list:
+    from .holes import _cylinders_and_cones
+    diameters, _cones = _cylinders_and_cones(doc)
+    return list(diameters)
+
+
+def _tip_diameter_mm(doc: Any) -> float | None:
+    """齿顶圆取包围盒在齿面内的较长边。齿在坐标轴上时，这一边就是齿顶圆直径。"""
+    from ..core.com import val
+    from ._common import bodies, wrap
+    for body in bodies(doc, 0):
+        box = list(val(wrap(body), "GetBodyBox") or [])
+        if len(box) < 6:
+            continue
+        width = abs(box[3] - box[0]) * 1000.0
+        height = abs(box[4] - box[1]) * 1000.0
+        return max(width, height)
+    return None
+
+
+def _face_width_mm(doc: Any, thickness_mm: float) -> float | None:
+    from ..core.com import val
+    from ._common import bodies, wrap
+    for body in bodies(doc, 0):
+        box = list(val(wrap(body), "GetBodyBox") or [])
+        if len(box) < 6:
+            continue
+        extents = [abs(box[i + 3] - box[i]) * 1000.0 for i in range(3)]
+        return min(extents, key=lambda item: abs(item - thickness_mm))
+    return None
+
+
+def involute_gear(doc: Any, module: float = 2.0, teeth: int = 24,
+                  thickness_mm: float = 10.0, bore_mm: float = 10.0,
+                  pressure_angle_deg: float = 20.0) -> Dict[str, Any]:
+    """渐开线直齿轮，再贯穿切出轴孔。齿顶圆和孔径从圆柱面读回。"""
+    from .cuts import cut_extrude
+    from .sketch_ops import circle
+    out: Dict[str, Any] = {
+        "ok": False, "tool": "sw_involute_gear",
+        "api": "involute profile + FeatureExtrusion3 + FeatureCut4",
+        "status": "unverified", "detail": {}, "checks": {},
+    }
+    root_mm = module * (teeth - 2.5)
+    if min(module, thickness_mm, bore_mm) <= 0 or teeth < 6 or bore_mm >= root_mm:
+        out["detail"]["error"] = "模数、齿数、齿宽、轴孔不合法，或轴孔不小于齿根圆"
+        return out
+    try:
+        points = _gear_math()(module, teeth, pressure_angle_deg)
+        _without_sketch_inference(doc, lambda: _draw_closed_lines(doc, points))
+        blank = extrude(doc, thickness_mm)
+    except Exception as exc:  # noqa: BLE001
+        out["detail"]["error"] = "%s: %s" % (type(exc).__name__, exc)
+        return out
+    if not blank.get("ok"):
+        out["detail"]["blank"] = blank.get("detail")
+        out["detail"]["error"] = blank.get("detail", {}).get("error") or "齿廓没有拉成实体"
+        return out
+    before = _volume_mm3(doc)
+    try:
+        from ..core.com import none_dispatch, val
+
+        def _bore_sketch() -> None:
+            doc.ClearSelection2(True)
+            picked = doc.Extension.SelectByID2(
+                "", "FACE", 0.0, 0.0, float(thickness_mm) / 1000.0,
+                False, 0, none_dispatch(), 0)
+            if not picked:
+                picked = doc.Extension.SelectByID2(
+                    "", "FACE", 0.0, 0.0, 0.0, False, 0, none_dispatch(), 0)
+            if not picked:
+                raise RuntimeError("齿轮端面选不中，轴孔草图没处画")
+            doc.SketchManager.InsertSketch(True)
+            drawn = circle(doc, 0.0, 0.0, bore_mm / 2.0)
+            doc.SketchManager.InsertSketch(True)
+            if not drawn.get("ok"):
+                raise RuntimeError("轴孔圆没画上: %s" % drawn)
+
+        _without_sketch_inference(doc, _bore_sketch)
+        names = [str(val(feature, "Name")) for feature in iter_features(doc)]
+        doc.ClearSelection2(True)
+        if names:
+            doc.Extension.SelectByID2(
+                names[-1], "SKETCH", 0, 0, 0, False, 0, none_dispatch(), 0)
+        cut = cut_extrude(doc, thickness_mm, through_all=False)
+    except Exception as exc:  # noqa: BLE001
+        out["detail"]["error"] = "%s: %s" % (type(exc).__name__, exc)
+        return out
+    volume = _volume_mm3(doc)
+    diameters = _cylinder_diameters_mm(doc)
+    tip_mm = module * (teeth + 2)
+    tip_read = _tip_diameter_mm(doc)
+    width = _face_width_mm(doc, thickness_mm)
+    hole = math.pi * (bore_mm / 2.0) ** 2 * thickness_mm
+    drop = None if before is None or volume is None else before - volume
+    has_tip = tip_read is not None and abs(tip_read - tip_mm) <= 0.05
+    has_bore = any(abs(item - bore_mm) <= 0.05 for item in diameters)
+    checks = {
+        "volume_positive": volume is not None and volume > 1.0,
+        "inside_tip_cylinder": (
+            volume is not None and volume < math.pi * (tip_mm / 2.0) ** 2 * thickness_mm
+        ),
+        "tip_diameter": has_tip,
+        "bore_diameter": has_bore,
+        "face_width": width is not None and abs(width - thickness_mm) <= 0.1,
+        "bore_volume": drop is not None and abs(drop - hole) <= max(1.0, hole * 0.03),
+        "cut_ok": bool(cut.get("ok")),
+    }
+    out["checks"] = checks
+    out["detail"].update({
+        "module": module,
+        "teeth": teeth,
+        "thickness_mm": thickness_mm,
+        "bore_mm": bore_mm,
+        "pressure_angle_deg": pressure_angle_deg,
+        "volume_mm3": volume,
+        "tip_diameter_mm": None if tip_read is None else round(tip_read, 3),
+        "tip_expected_mm": tip_mm,
+        "face_width_mm": None if width is None else round(width, 3),
+        "cylinder_diameters_mm": diameters,
+        "bore_drop_mm3": None if drop is None else round(drop, 3),
+        "expected_bore_mm3": round(hole, 3),
+    })
+    out["ok"] = all(checks.values())
+    out["status"] = "verified" if out["ok"] else "unverified"
+    return out
+
+
 def sprocket(doc: Any, teeth: int = 12, pitch_mm: float = 12.7, thickness_mm: float = 6.0) -> Dict[str, Any]:
     gap = _gapfill()
     diameter = gap.sprocket_pitch_diameter(teeth, pitch_mm)

@@ -202,12 +202,20 @@ def write_box_stl(path: str, size_mm: float) -> Dict[str, object]:
 
 
 def write_preview_page(directory: str, frames: Iterable[str]) -> str:
-    """一个本地页面，只显示已经抓到的 SolidWorks 窗口帧。"""
-    names = [os.path.basename(frame) for frame in frames]
-    imgs = "\n".join('<img src="%s" alt="frame">' % name for name in names)
-    html = "<!DOCTYPE html><meta charset=\"utf-8\"><title>NSA preview</title>\n" + imgs + "\n"
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "index.html")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(html)
-    return path
+    """本地预览台页面：有帧就显示；没有帧就显示「预览不可用」，不抓桌面。"""
+    try:
+        from swkit.preview import write_preview_page as _sw_page
+        return _sw_page(directory, frames)
+    except Exception:
+        names = [os.path.basename(frame) for frame in frames]
+        if names:
+            body = "\n".join('<img src="%s" alt="frame">' % name for name in names)
+        else:
+            body = '<span role="status">预览不可用</span>'
+        html = ("<!DOCTYPE html><meta charset=\"utf-8\"><title>NSA preview</title>\n"
+                + body + "\n")
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, "index.html")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(html)
+        return path

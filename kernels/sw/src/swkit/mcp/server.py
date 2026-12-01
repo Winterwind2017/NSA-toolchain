@@ -499,6 +499,43 @@ def sw_threaded_hole(size: str = "M6", depth: float = 12.0,
                      face_point, mouth_chamfer, with_thread, right_handed)
 
 
+@mcp.tool(name="sw_drilling_panel")
+def sw_drilling_panel() -> Dict[str, Any]:
+    """读当前零件上的孔心和基准候选。孔型、公差和基准都不会标成已确认。"""
+    from ..verified.drilling_panel import read_drilling_panel
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档"}
+        return read_drilling_panel(doc)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_dimension_tolerance")
+def sw_dimension_tolerance(nominal_mm: float = 0.0, upper_mm: float = 0.0,
+                           lower_mm: float = 0.0) -> Dict[str, Any]:
+    """只读当前零件上已显示的双向线性公差。三个期望值都给出时必须对上。"""
+    from ..verified.dimension_tol import read_displayed_tolerance
+    expected = None if nominal_mm == 0 and upper_mm == 0 and lower_mm == 0 else (
+        nominal_mm, upper_mm, lower_mm)
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档"}
+        if expected is None:
+            return read_displayed_tolerance(doc)
+        return read_displayed_tolerance(doc, expected[0], expected[1], expected[2])
+    return _com(_do)
+
+
+@mcp.tool(name="sw_hole_miss")
+def sw_hole_miss(face_x: float, face_y: float, face_z: float,
+                 radius_mm: float = 5.0, depth_mm: float = 12.0) -> Dict[str, Any]:
+    """在指定端面画圆，只朝空气切一次。体积不变才返回 SW_HOLE_NOT_CREATED。"""
+    from ..verified.cuts import missed_circle_cut
+    return _with_doc(missed_circle_cut, face_x, face_y, face_z, radius_mm, depth_mm)
+
+
 @mcp.tool(name="sw_cut_extrude")
 def sw_cut_extrude(depth: float = 12.0, through_all: bool = False,
                    flip_side: bool = False) -> Dict[str, Any]:
@@ -661,6 +698,85 @@ def sw_fillet(radius: float = 5.0) -> Dict[str, Any]:
     """
     from ..verified import features as FE
     return _with_doc(FE.fillet, radius, 4)
+
+
+@mcp.tool(name="sw_face_fillet")
+def sw_face_fillet(radius_mm: float = 4.0) -> Dict[str, Any]:
+    """在当前零件上做板，再在顶面和侧面之间加面圆角。体积下降必须等于方块减去四分之一圆。"""
+    from ..verified.cnc import face_fillet
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return face_fillet(doc, radius_mm)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_setback_fillet")
+def sw_setback_fillet(radius_mm: float = 3.0, distance_mm: float = 2.0) -> Dict[str, Any]:
+    """在当前零件的板角上做退刀圆角，并读回三条边上的毫米距离。"""
+    from ..verified.cnc import setback_fillet
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return setback_fillet(doc, radius_mm, distance_mm)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_semantic_fillet")
+def sw_semantic_fillet(axis: str = "z", radius_mm: float = 4.0) -> Dict[str, Any]:
+    """按方向只圆指定轴向的 4 条边，其余方向的边保持 90° 尖角。"""
+    from ..verified.cnc import semantic_edge_fillet
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return semantic_edge_fillet(doc, axis, radius_mm)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_pocket_slot")
+def sw_pocket_slot(pocket_depth_mm: float = 8.0, slot_width_mm: float = 12.0,
+                   slot_span_mm: float = 20.0) -> Dict[str, Any]:
+    """在板上切减重口袋和贯穿长圆槽，按体积核对板减去空腔。"""
+    from ..verified.cnc import pocket_and_slot
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return pocket_and_slot(doc, pocket_depth_mm, slot_width_mm, slot_span_mm)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_variable_fillet")
+def sw_variable_fillet(start_mm: float = 2.0, end_mm: float = 5.0) -> Dict[str, Any]:
+    """在单条顶边上做两端不同半径的可变圆角（Options=7），并读回两端半径和控制点。"""
+    from ..verified.cnc import variable_fillet
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return variable_fillet(doc, start_mm, end_mm)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_hold_line_fillet")
+def sw_hold_line_fillet(offset_mm: float = 6.0) -> Dict[str, Any]:
+    """在顶面投影保持线并做保持线面圆角（mark 32 + Options=16），验证圆角停在保持线上。"""
+    from ..verified.cnc import hold_line_fillet
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return hold_line_fillet(doc, offset_mm)
+    return _com(_do)
 
 
 @mcp.tool(name="sw_chamfer")
@@ -861,6 +977,30 @@ def sw_dxp(config: str = "", create: bool = False) -> Dict[str, Any]:
     """
     from ..verified import dimxpert as DX
     return _with_doc(DX.info, config, create)
+
+
+@mcp.tool(name="sw_flat_pattern_dxf")
+def sw_flat_pattern_dxf(path: str) -> Dict[str, Any]:
+    """用原生 ExportToDWG2 导出当前钣金平展 DXF（含外形与折弯线）；板厚、半径和 K 因子从特征读。"""
+    from ..verified.sheet_metal import flat_pattern_dxf
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档"}
+        return flat_pattern_dxf(doc, path)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_export_flat_pattern")
+def sw_export_flat_pattern(path: str = "") -> Dict[str, Any]:
+    """原生导出钣金展开 DXF（IPartDoc.ExportToDWG2）。"""
+    from ..verified.sheet_metal import export_flat_pattern
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档"}
+        return export_flat_pattern(doc, path)
+    return _com(_do)
 
 
 @mcp.tool(name="sw_insert_bends")
@@ -1470,6 +1610,19 @@ def sw_motion_read(open_path: str = "", study: str = "",
                                     samples=samples))
 
 
+@mcp.tool(name="sw_rotary_motor")
+def sw_rotary_motor(speed_rad_s: float = 2.0) -> Dict[str, Any]:
+    """在当前装配体新建运动算例并加旋转马达。角速度从零件朝向读回，单位是 rad/s。"""
+    from ..verified.motion_motor import create_rotary_motor
+
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的装配体", "status": "unverified"}
+        return create_rotary_motor(doc, speed_rad_s)
+    return _com(_do)
+
+
 @mcp.tool(name="sw_docs_stats")
 def sw_docs_stats() -> Dict[str, Any]:
     """DocumentMgr 索引统计（verified）：文件数、属性条目、组件行、视图行、表格数。"""
@@ -1503,8 +1656,8 @@ def sw_vba_dump(swp: str) -> Dict[str, Any]:
 
 
 @mcp.tool(name="sw_rib")
-def sw_rib(thickness_mm: float = 3.0, two_sided: bool = True) -> Dict[str, Any]:
-    """筋。当前草图上调用 InsertRib。未复跑前 status 是 unverified。"""
+def sw_rib(thickness_mm: float = 6.0, two_sided: bool = True) -> Dict[str, Any]:
+    """在当前零件上做直角支架和原生筋。体积必须等于三角截面乘厚度，返回值不算。"""
     from ..verified import rib
     def _do():
         doc = _doc(_app())
@@ -1538,9 +1691,21 @@ def sw_structural_member(profile_path: str = "", configuration: str = "Default")
     return _com(_do)
 
 
+@mcp.tool(name="sw_mitered_frame")
+def sw_mitered_frame() -> Dict[str, Any]:
+    """把当前矩形框结构构件改成 45° 斜接，并读切割清单。"""
+    from ..verified.weldment import mitered_frame
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档"}
+        return mitered_frame(doc)
+    return _com(_do)
+
+
 @mcp.tool(name="sw_weldment_cut_list")
 def sw_weldment_cut_list() -> Dict[str, Any]:
-    """读切割清单。没有特征就返回空列表。"""
+    """读切割清单的分组、数量、长度和角度。没有清单就不算通过。"""
     from ..verified import weldment
     def _do():
         doc = _doc(_app())
@@ -1638,7 +1803,7 @@ def sw_full_round() -> Dict[str, Any]:
 
 @mcp.tool(name="sw_projected_zone")
 def sw_projected_zone(common_datum: str = "A-B", height_mm: float = 12.0) -> Dict[str, Any]:
-    """在当前图纸上写公共基准，并把投影带记号 P 写进基准栏。"""
+    """在当前图纸的形位公差框里写入投影带高度，并从框上读回毫米数字。"""
     from ..core.com import none_dispatch
     from ..verified._common import com_doc as connect_doc
     from ..verified.gtol_frame import set_projected_zone
@@ -1660,6 +1825,43 @@ def sw_projected_zone(common_datum: str = "A-B", height_mm: float = 12.0) -> Dic
         if target is None:
             return {"ok": False, "error": "InsertGtol 没有得到对象"}
         return set_projected_zone(target, common_datum, height_mm)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_model_dimensions")
+def sw_model_dimensions() -> Dict[str, Any]:
+    """把当前图纸里模型上已有的尺寸插进视图。重叠或尺寸链对不上则不通过。"""
+    from ..verified.model_dims import insert_model_dimensions
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的图纸", "status": "unverified"}
+        return insert_model_dimensions(doc)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_pack_and_go")
+def sw_pack_and_go(destination: str, prefix: str = "copy_") -> Dict[str, Any]:
+    """把当前装配体和零件复制到新目录并加前缀。旧文件字节不变，配合从特征树读回。"""
+    from ..verified.pack_go import pack_and_go
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的装配体", "status": "unverified"}
+        return pack_and_go(doc, destination, prefix)
+    return _com(_do)
+
+
+@mcp.tool(name="sw_involute_gear")
+def sw_involute_gear(module: float = 2.0, teeth: int = 24, thickness_mm: float = 10.0,
+                     bore_mm: float = 10.0, pressure_angle_deg: float = 20.0) -> Dict[str, Any]:
+    """渐开线直齿轮加轴孔。齿顶圆和孔径必须从几何读回。"""
+    from ..verified.shapes import involute_gear
+    def _do():
+        doc = _doc(_app())
+        if doc is None:
+            return {"ok": False, "error": "没有打开的文档", "status": "unverified"}
+        return involute_gear(doc, module, teeth, thickness_mm, bore_mm, pressure_angle_deg)
     return _com(_do)
 
 
@@ -1704,6 +1906,27 @@ def sw_preview_burst(directory: str, frames: int = 3) -> Dict[str, Any]:
     """连续抓几帧 SolidWorks 窗口。每一帧都要单独通过窗口过滤。"""
     from ..preview import burst
     return burst(directory, frames=frames)
+
+
+@mcp.tool(name="sw_preview_workbench")
+def sw_preview_workbench(directory: str, frames: int = 1, task_id: str = "") -> Dict[str, Any]:
+    """NSA 自己的任务预览台：只抓 SolidWorks 窗口；抓不到就显示「预览不可用」，绝不抓桌面。"""
+    from ..preview import run_preview_workbench
+    return run_preview_workbench(directory, frames=frames, task_id=task_id)
+
+
+@mcp.tool(name="sw_inproc_addin")
+def sw_inproc_addin(open_property_page: bool = True,
+                    unload_after: bool = True,
+                    cleanup_registry: bool = False) -> Dict[str, Any]:
+    """编译、HKCU 注册并在本机 SolidWorks 中进程内加载 NSA 插件，验证命令、任务窗格与属性页。"""
+    from ..verified.addin import verify_addin_live
+    return _com(lambda: verify_addin_live(
+        _app(),
+        open_property_page=open_property_page,
+        unload_after=unload_after,
+        cleanup_registry=cleanup_registry,
+    ))
 
 
 def main() -> None:

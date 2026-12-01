@@ -104,3 +104,56 @@ def test_stl_export_produces_file() -> None:
 
 def test_backend_reports_name() -> None:
     assert B.backend() == "cadquery"
+
+
+def test_open_formats_keep_one_box_and_hash_the_files() -> None:
+    import hashlib
+
+    from acadkit.brep.open_formats import export_open_formats, read_open_file
+
+    folder = tempfile.mkdtemp(prefix="brep_open_")
+    part = B.plate(length=40, width=30, thickness=20, name="box")
+    out = export_open_formats(part, folder)
+    assert out["ok"], out["checks"]
+    hashes = []
+    for kind in ("step", "iges", "brep", "stl", "obj", "glb"):
+        rec = out["files"][kind]
+        data = open(rec["path"], "rb").read()
+        digest = hashlib.sha256(data).hexdigest()
+        assert digest == rec["sha256"]
+        assert len(data) > 0
+        again = read_open_file(rec["path"], kind)
+        assert again["sha256"] == digest
+        hashes.append(digest)
+        if kind in ("step", "iges", "brep"):
+            assert abs(float(again["volume"]) - 24000.0) < 0.1
+        else:
+            extents = again["extents"]
+            assert abs(extents["xlen"] - 40) < 0.05
+            assert abs(extents["ylen"] - 30) < 0.05
+            assert abs(extents["zlen"] - 20) < 0.05
+    assert len(set(hashes)) == 6
+    assert out["files"]["stl"]["triangles"] == 12
+
+
+def test_open_export_rejects_a_volume_mismatch() -> None:
+    from acadkit.brep.open_formats import judge_open_export
+
+    records = {}
+    for kind in ("step", "iges", "brep", "stl", "obj", "glb"):
+        records[kind] = {
+            "bytes": 300,
+            "sha256": "a" * 64,
+            "volume": 24000.0,
+            "extents": {"xlen": 40.0, "ylen": 30.0, "zlen": 20.0},
+        }
+    records["iges"]["volume"] = 1.0
+    records["obj"]["sha256"] = "b" * 64
+    records["glb"]["sha256"] = "c" * 64
+    records["stl"]["sha256"] = "d" * 64
+    records["brep"]["sha256"] = "e" * 64
+    records["step"]["sha256"] = "f" * 64
+    judged = judge_open_export(
+        records, 24000.0, {"xlen": 40.0, "ylen": 30.0, "zlen": 20.0})
+    assert judged["ok"] is False
+    assert judged["checks"]["iges_volume"] is False

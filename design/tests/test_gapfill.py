@@ -76,3 +76,5 @@ def test_cjk_motion_stl_and_preview(tmp_path):
     assert stl.read_text(encoding="ascii").startswith("solid nsa_box")
     page = write_preview_page(str(tmp_path), ["frame_000.bmp"])
     assert "frame_000.bmp" in open(page, encoding="utf-8").read()
+    empty = write_preview_page(str(tmp_path / "empty"), [])
+    assert "预览不可用" in open(empty, encoding="utf-8").read()

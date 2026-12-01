@@ -516,9 +516,17 @@ _UNVERIFIED: List[Tuple[str, ToolEntry]] = [
 
     ("sw_miter_flange", ToolEntry("sw_miter_flange", "sheet_metal", "unverified",
         "InsertSheetMetalMiterFlange(11 参)", "", "同 edge_flange，需先有可选边集与轮廓")),
+    ("sw_flat_pattern_dxf", ToolEntry(
+        "sw_flat_pattern_dxf", "sheet_metal", "verified",
+        "IPartDoc.ExportToDWG2(Action=1, Options=5)",
+        "33.4.1：折弯态 100×30×33.288 mm，原生 ExportToDWG2 写出 20354 字节 DXF，"
+        "ezdxf 读回 4 条连续外形线（100×60 mm）+ 1 条 HIDDEN 折弯线（100 mm）；"
+        "重开后板厚 2、半径 2、K 因子 0.5",
+        "必须用已保存的 .sldprt 路径调 ExportToDWG2；不调用会卡住的 ExportFlatPatternView")),
     ("sw_export_flat_pattern", ToolEntry("sw_export_flat_pattern", "sheet_metal",
-        "unverified", "IModelDoc2.SaveAs(DXF)", "",
-        "零件直接导 DXF 无输出（与 sw_export_dxf 同因：需工程图/展开图上下文）")),
+        "verified", "IPartDoc.ExportToDWG2(Action=1, Options=5)",
+        "33.4.1：同 sw_flat_pattern_dxf，原生写出 20354 字节 DXF，含 4 条外形线与 1 条折弯线",
+        "已从失效的 SaveAs(DXF) 升级为原生 ExportToDWG2")),
 
 
     ("sw_add_revision_table", ToolEntry("sw_add_revision_table", "drawing", "unverified",
@@ -546,7 +554,7 @@ _UNVERIFIED: List[Tuple[str, ToolEntry]] = [
     ("sw_triangular_rib", ToolEntry(
         "sw_triangular_rib", "feature", "verified", "三角形截面 + FeatureExtrusion3",
         "33.4.1：底 30、高 20、长 40，体积 12000 mm3，与手算一致",
-        "本机 InsertRib 仍返回 0。能交付的筋是这个三角形截面")),
+        "本机 33.4.1 的原生筋在 sw_rib。这一项只保留三角形截面")),
     ("sw_spring", ToolEntry(
         "sw_spring", "feature", "verified", "InsertHelix + InsertProtrusionSwept4",
         "33.4.1：半径 15、线径 3、螺距 10、高 40，体积 669.83 mm3",
@@ -560,9 +568,50 @@ _UNVERIFIED: List[Tuple[str, ToolEntry]] = [
         "33.4.1：80×20×30 板，体积 48000 降到 44566.37 mm3",
         "侧面标记 2 和 4，中间面标记 512。Options 用 0；写成 2 时特征不生成")),
     ("sw_projected_zone", ToolEntry(
-        "sw_projected_zone", "drawing", "verified", "SetFrameValues + SetFrameSymbols2",
-        "33.4.1：基准读回 A-B，材料条件栏读回 P",
-        "框下毫米高度接口返回 False，高度数字没有写进框下文字")),
+        "sw_projected_zone", "drawing", "verified",
+        "IGtol.SetFrameValues + SetPTZHeight2 + InsertBelowFrameTextAt(1)",
+        "33.4.1：公差框写 0.1 / A-B，SetPTZHeight2 读回 (True, '12')，"
+        "1-based InsertBelowFrameTextAt(1, '12 mm') 返回 True、行数=1、GetBelowFrameTextAt(1)='12 mm'；"
+        "工程图保存关闭重开后公共基准、PTZ 高度 12 与框下文字 '12 mm' 全部保留",
+        "关键坑点：InsertBelowFrameTextAt/SetBelowFrameTextAt/GetBelowFrameTextAt 均为 1-based 索引（传 0 返回 False）")),
+    ("sw_drilling_panel", ToolEntry(
+        "sw_drilling_panel", "feature", "verified", "ISurface.CylinderParams + IFace2.Normal",
+        "33.4.1：100×80×10 板四孔读回 (20,20) (80,20) (20,60) (80,60)，直径 8 mm；"
+        "基准候选在 X=0 和 Y=0，均未确认",
+        "孔型和公差保持未确认，不自动写成已定")),
+    ("sw_dimension_tolerance", ToolEntry(
+        "sw_dimension_tolerance", "feature", "verified", "IDimension.GetToleranceValues",
+        "33.4.1：40 mm 直线的双向公差读回公称 40、上偏差 0.02、下偏差 -0.01",
+        "只读已显示的公差，类型 2 是双向")),
+    ("sw_hole_miss", ToolEntry(
+        "sw_hole_miss", "feature", "verified", "FeatureCut4 一次，Dir 朝空气",
+        "33.4.1：80×50×12 板，Ø10 圆朝空气切一次，体积保持 48000 mm3，"
+        "特征数 21 未增加，草图2 有 1 段、半径 5 mm，选择数 1",
+        "失败码 SW_HOLE_NOT_CREATED，retryable 为 false。不反向再切")),
+    ("sw_involute_gear", ToolEntry(
+        "sw_involute_gear", "feature", "verified", "渐开线样条 + FeatureExtrusion3 + FeatureCut4",
+        "33.4.1：m=2、z=24、齿宽 10、轴孔 10，体积 17175.394 mm3，"
+        "齿顶圆 52.003 mm，轴孔圆柱 10.000 mm，切除 785.398 mm3",
+        "齿廓用 design_calc.gear.involute_xy。画线前关掉草图推理，否则靠近坐标轴的齿会被吸走")),
+    ("sw_pack_and_go", ToolEntry(
+        "sw_pack_and_go", "assembly", "verified",
+        "IModelDocExtension.GetPackAndGo + SavePackAndGo",
+        "33.4.1：原生 SavePackAndGo 列出 3 个文档（装配体 + 2 零件），返回状态 [0,0,0]；"
+        "重合配合重开后仍是 MateCoincident；旧文件 SHA-256 不变；改名零件单独打开类型都是 1",
+        "源目录不能在 Windows %TEMP% 下（IPackAndGo 会过滤 %TEMP% 子零件）；%TEMP% 场景自动回退 ReplaceReferencedDocument")),
+    ("sw_model_dimensions", ToolEntry(
+        "sw_model_dimensions", "drawing", "verified", "IDrawingDoc.InsertModelAnnotations3",
+        "33.4.1：工程图读回 80、30、40 mm，坐标 (150,78)、(100,90)、(50,150) mm，互不重叠；"
+        "轮廓水平边 30+50=80，尺寸链闭合",
+        "只插入模型里已经标出的尺寸。返回值解包失败时仍以视图标注为准。"
+        "重叠或尺寸链对不上则不通过")),
+    ("sw_rotary_motor", ToolEntry(
+        "sw_rotary_motor", "study", "verified",
+        "CreateMotionStudy + ConstantSpeedMotor + Transform2",
+        "33.4.1：新建运动算例 2，旋转马达 2 rad/s。0.5 秒 57.3°，1 秒 114.59°，"
+        "转轴 R22 保持 1。结果集 1 未过期",
+        "数字单位是 rad/s。方向用静止圆柱，载荷用转子圆柱。"
+        "Motion 分析不转，GetAngularVelocity 仍是 0，角速度只认零件朝向")),
     ("sw_spur_gear", ToolEntry(
         "sw_spur_gear", "feature", "verified", "折线齿廓 + FeatureExtrusion3",
         "33.4.1：m=2、z=12、厚 8 mm，体积 4079.97 mm3，小于齿顶圆柱",
@@ -576,10 +625,49 @@ _UNVERIFIED: List[Tuple[str, ToolEntry]] = [
         "面数增加且体积下降",
         "2026-11-25：60×40×12 板上可变半径调用后体积仍是 28800 mm3")),
     ("sw_rib", ToolEntry(
-        "sw_rib", "feature", "unverified", "IFeatureManager.InsertRib",
-        "特征 +1，类型名含 Rib，体积增加",
-        "2026-11-25 本机 33.4.1：comtypes 能调用，返回 0，体积保持 32000 mm3，特征不增加。"
-        "前视和上视草图直线都试过。接口已接上，几何还没做成")),
+        "sw_rib", "feature", "verified", "IFeatureManager.InsertRib",
+        "33.4.1：直角支架体积 52000 mm3，筋厚 6 mm 后 55600 mm3，"
+        "增量 3600 等于 1/2×30×40×6。保存重开后类型仍是 Rib，体积 55600",
+        "InsertRib 返回 0，但特征树出现 Rib。草图先退出，再按草图名称选中。"
+        "中面拉伸的终止条件是 6。选线段不会生成筋")),
+    ("sw_face_fillet", ToolEntry(
+        "sw_face_fillet", "feature", "verified",
+        "CreateDefinition(swFmFillet) + Initialize(swFaceFillet) + SetFaces",
+        "33.4.1：80×40×20 板，顶面和侧面圆角 4 mm，类型读回 2，半径读回 4。"
+        "体积 64000 降到 63725.31，下降 274.69，等于 80×4²×(1-π/4)",
+        "面组标记 2 和 4。普通边圆角不算这一项")),
+    ("sw_setback_fillet", ToolEntry(
+        "sw_setback_fillet", "feature", "verified",
+        "FeatureFillet3 corner setback + GetSetbackVertexDistance",
+        "33.4.1：40×30×20 板的一个角，三条退刀距离都读回 2 mm。"
+        "体积从 24000 降到 23824.809",
+        "选项 35、圆角类型 0。不使用会断开 COM 的可变半径参数")),
+    ("sw_semantic_fillet", ToolEntry(
+        "sw_semantic_fillet", "feature", "verified",
+        "Edge direction filter + FeatureFillet3(Options=2)",
+        "33.4.1：80×40×20 板只圆 Z 向 4 条立边 R4，体积 64000 降到 63725.310，"
+        "下降 274.690 等于 4×20×4²×(1-π/4)。Z 向 4 个圆柱面，X/Y 向各 4 条边仍为 90° 尖角",
+        "按直边方向向量过滤，不靠边名或坐标点击")),
+    ("sw_pocket_slot", ToolEntry(
+        "sw_pocket_slot", "feature", "verified",
+        "CreateCornerRectangle + CreateSketchSlot + FeatureCut4",
+        "33.4.1：100×60×20 板（120000 mm3），盲口袋 30×20×8 切后 115200.000（降 4800），"
+        "贯穿长圆槽中心距 20 宽 12 切后 108138.053（降 7061.947），读回 2 个 R6 圆柱端面",
+        "两步切除分别按解析体积核对")),
+    ("sw_variable_fillet", ToolEntry(
+        "sw_variable_fillet", "feature", "verified",
+        "FeatureFillet3(Options=7, Ftyp=1) + IVariableFilletFeatureData2",
+        "33.4.1：60×30×16 板单条 60 mm 顶边，类型 VarFillet，两端半径读回 2.0 和 5.0 mm，"
+        "25%/50%/75% 控制点读回 2.75/3.5/4.25 mm，体积 28800 降到 28632.532（降 167.468）。"
+        "保存重开后两端仍是 2.0/5.0 mm，体积不变",
+        "必须用 Options=7（1+2+4）、边 mark=1、POINTREF mark=256。禁止 Options=0 或 1")),
+    ("sw_hold_line_fillet", ToolEntry(
+        "sw_hold_line_fillet", "feature", "verified",
+        "InsertSplitLineProject + FeatureFillet3(Options=16, Ftyp=2, marks 2/4/32)",
+        "33.4.1：60×50×16 板在 y=44（距边 6 mm）投影保持线，故意传 R1=2 mm；"
+        "结果类型 2，GetHoldLineCount=1，体积 48000 降到 47536.109（降 463.891 ≈ R6 理论 463.540），"
+        "内侧顶面停在 y=44.005 mm。保存重开后 GetHoldLineCount 仍是 1，体积不变",
+        "关键是保持线选边标记用 32 且 Options=16，不调用会崩溃的 ISetHoldLines")),
     ("sw_insert_weldment", ToolEntry(
         "sw_insert_weldment", "weldment", "verified", "IFeatureManager.InsertWeldmentFeature",
         "33.4.1：新类型 WeldmentFeature，特征数增加",
@@ -589,10 +677,16 @@ _UNVERIFIED: List[Tuple[str, ToolEntry]] = [
         "33.4.1：20x20x2 体积 40109.7 mm3，改成 40x40x4 后 160438.9 mm3，配置名读回一致",
         "先 Select4 再 InsertStructuralWeldment。规格用特征数据的 ConfigurationName 写回。"
         "不存在的规格不会算通过")),
+    ("sw_mitered_frame", ToolEntry(
+        "sw_mitered_frame", "weldment", "verified", "CornerTreatmentType=1 + cut list Get5",
+        "33.4.1：200×120 矩形框，4 个实体、8 个 45° 端面；"
+        "清单两组，数量都是 2，角度 45°，长度 220 mm 和 140 mm",
+        "斜接类型 1。切割清单用 UpdateCutList 后读已解析的长度、角度和数量")),
     ("sw_weldment_cut_list", ToolEntry(
-        "sw_weldment_cut_list", "weldment", "unverified", "IFeature.GetTypeName2",
-        "读到切割清单特征才 ok；没有就空列表",
-        "不再返回写死的方管清单")),
+        "sw_weldment_cut_list", "weldment", "verified",
+        "IBodyFolder.UpdateCutList + ICustomPropertyManager.Get5",
+        "33.4.1：两组清单，数量 2/2，角度 45°/45°，长度 220 mm 和 140 mm",
+        "没有清单特征就不算通过")),
     ("sw_gtol_frame", ToolEntry(
         "sw_gtol_frame", "drawing", "unverified", "IGtol.SetFrameValues + GetFrameValues",
         "读回的公差值和基准与写入一致",
@@ -606,6 +700,18 @@ _UNVERIFIED: List[Tuple[str, ToolEntry]] = [
         "sw_preview_burst", "view", "verified", "PrintWindow",
         "33.4.1：连续两帧都通过同一窗口过滤，各 3493942 字节",
         "每一帧单独找窗口，找不到就失败")),
+    ("sw_preview_workbench", ToolEntry(
+        "sw_preview_workbench", "view", "verified",
+        "PrintWindow + local HTML workbench",
+        "33.4.1：任务态只抓 SLDWORKS.exe；抓不到时 HTML 显示「预览不可用」，"
+        "manifest.desktop_fallback=false，不回退桌面、不搬 CAD Studio",
+        "本地预览台页面，不是对方 CAD Studio / Tauri 安装包")),
+    ("sw_inproc_addin", ToolEntry(
+        "sw_inproc_addin", "addin", "verified",
+        "ISwAddin + LoadAddIn + GetAddInObject + ICommandManager + ITaskpaneView + IPropertyManagerPage2",
+        "33.4.1：x64 .NET 4.x DLL 进程内加载（PID=SLDWORKS），注册 3 条命令（41655/41656/41657），"
+        "WinForms 任务窗格附加并显示，属性页创建/激活/关闭均通过，UnloadAddIn 干净断开",
+        "HKCU 用户级 COM 注册，无需管理员权限")),
 ]
 
 # 注意：上表刻意保留重复键时的"后写覆盖"语义，避免手抖写重时静默丢条目。
@@ -625,11 +731,18 @@ _IMPLEMENTED = {
     # 仿真 / 运动（study/*）
     "sw_sim_status", "sw_sim_faces", "sw_sim_setup", "sw_sim_mesh", "sw_sim_run",
     "sw_sim_read", "sw_sim_solve", "sw_sim_addin_check",
-    "sw_motion_list", "sw_motion_read",
+    "sw_motion_list", "sw_motion_read", "sw_rotary_motor",
     # 零件 / 特征（verified/part.py，2026-10-20 真机 8/8）
     "sw_get_bounding_box", "sw_take_photoview_screenshot", "sw_preview_frame",
-    "sw_preview_burst", "sw_shell", "sw_insert_weldment", "sw_structural_member",
-    "sw_spur_gear", "sw_sprocket", "sw_triangular_rib", "sw_spring",
+    "sw_preview_burst", "sw_preview_workbench", "sw_inproc_addin",
+    "sw_shell", "sw_insert_weldment", "sw_structural_member",
+    "sw_mitered_frame", "sw_weldment_cut_list",
+    "sw_spur_gear", "sw_involute_gear", "sw_pack_and_go", "sw_model_dimensions",
+    "sw_hole_miss", "sw_dimension_tolerance",
+    "sw_drilling_panel",
+    "sw_sprocket", "sw_triangular_rib", "sw_spring", "sw_rib",
+    "sw_face_fillet", "sw_setback_fillet", "sw_semantic_fillet",
+    "sw_pocket_slot", "sw_variable_fillet", "sw_hold_line_fillet",
     "sw_fillet_two_radii", "sw_full_round", "sw_projected_zone",
     "sw_linear_pattern", "sw_circular_pattern", "sw_split_line",
     "sw_thicken_surface", "sw_offset_surface",
@@ -661,8 +774,9 @@ _IMPLEMENTED = {
     "sw_open_document", "sw_close_document", "sw_close_all", "sw_save_all",
     "sw_save_as_copy", "sw_list_configurations", "sw_add_configuration",
     "sw_activate_configuration", "sw_get_referenced_documents",
-    # 钣金（verified/sheet_metal.py，2026-10-20 真机 3/4）
+    # 钣金（verified/sheet_metal.py）
     "sw_base_flange", "sw_get_flat_pattern_info", "sw_hem", "sw_insert_bends",
+    "sw_flat_pattern_dxf", "sw_export_flat_pattern",
     # 文档级基础操作（verified/doc_ops.py，2026-10-20 真机 7/8）
     "sw_connect", "sw_create_part", "sw_create_reference_plane", "sw_select_entity",
     "sw_clear_selection", "sw_capture_screenshot", "sw_delete_feature",

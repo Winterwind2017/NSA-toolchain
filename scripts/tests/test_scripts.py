@@ -360,3 +360,14 @@ def test_doctor_warns_on_stale_skills() -> None:
     assert row.level == "WARN"
     assert "modified=1" in row.message
     assert "nsa.py skills" in row.next_step
+
+
+def test_nsa_regression_matrix_covers_items_1_to_17() -> None:
+    res = _nsa("regression", "--matrix", "--json")
+    assert res.returncode == 0, res.stdout + res.stderr
+    payload = json.loads(res.stdout)
+    assert payload["ok"] is True
+    assert payload["matrix"]["ok"] is True
+    assert [row["item"] for row in payload["matrix"]["items"]] == list(range(1, 18))
+    assert payload["matrix"]["missing_items"] == []
+

@@ -1,12 +1,32 @@
-"""只抓 SolidWorks 自己的窗口。桌面、别的进程、零个或多于一个窗口都拒绝。"""
+"""NSA 预览台：任务执行时只抓 SolidWorks 窗口。
+
+铁律：
+* 只认 `SLDWORKS.exe` 且标题含 SOLIDWORKS/SLDWORKS 的唯一顶层窗口；
+* 桌面 HWND、其他进程、零个或多于一个窗口一律拒绝，绝不回退抓桌面；
+* 抓不到时本地预览台页面明确显示「预览不可用」，不伪造画面；
+* 不依赖、不打包对方 CAD Studio / Tauri 安装包。
+"""
 
 from __future__ import annotations
 
+import html
+import json
 import os
 import struct
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-__all__ = ["choose_window", "write_bmp", "capture_solidworks", "burst"]
+UNAVAILABLE_MESSAGE = "预览不可用"
+
+__all__ = [
+    "UNAVAILABLE_MESSAGE",
+    "burst",
+    "capture_solidworks",
+    "choose_window",
+    "render_workbench_html",
+    "run_preview_workbench",
+    "write_bmp",
+    "write_preview_page",
+]
 
 
 def choose_window(windows: Iterable[Dict[str, Any]], desktop_hwnd: int = 0) -> Tuple[Optional[Dict[str, Any]], str]:
@@ -131,6 +151,287 @@ def burst(directory: str, frames: int = 3, windows: Optional[Iterable[Dict[str, 
         "frames": rows,
         "checks": {"every_frame_ok": all(item["ok"] for item in rows)},
     }
+
+
+def render_workbench_html(
+    *,
+    task_id: str = "",
+    available: bool,
+    frames: Sequence[str] = (),
+    reason: str = "",
+    capture_attempts: Optional[Sequence[Dict[str, Any]]] = None,
+) -> str:
+    """生成本地预览台 HTML。抓不到窗口时固定显示「预览不可用」，不嵌入桌面截图。"""
+    safe_task = html.escape(task_id or "local-task")
+    status_text = "可用" if available and frames else UNAVAILABLE_MESSAGE
+    status_class = "ok" if available and frames else "unavailable"
+    reason_text = html.escape(reason or ("未抓到可用的 SolidWorks 窗口" if not frames else ""))
+
+    if available and frames:
+        body_imgs = "\n".join(
+            '<figure class="frame"><img src="%s" alt="SolidWorks 窗口帧 %d">'
+            "<figcaption>%s</figcaption></figure>"
+            % (html.escape(os.path.basename(name)), idx + 1, html.escape(os.path.basename(name)))
+            for idx, name in enumerate(frames)
+        )
+        body = '<section class="frames" aria-label="SolidWorks 窗口预览">\n%s\n</section>' % body_imgs
+    else:
+        body = (
+            '<section class="unavailable" role="status" aria-live="polite">'
+            "<strong>%s</strong>"
+            "<p>本预览台只抓 SolidWorks 窗口，不抓桌面。"
+            "%s</p></section>"
+            % (
+                UNAVAILABLE_MESSAGE,
+                ("原因：%s" % reason_text) if reason_text else "",
+            )
+        )
+
+    attempt_rows = ""
+    if capture_attempts:
+        lis = []
+        for i, row in enumerate(capture_attempts):
+            ok = bool(row.get("ok"))
+            detail = row.get("detail") or {}
+            err = detail.get("error") or row.get("error") or ""
+            title = detail.get("title") or ""
+            lis.append(
+                "<li data-ok=\"%s\">帧 %d：%s%s%s</li>"
+                % (
+                    "true" if ok else "false",
+                    i + 1,
+                    "成功" if ok else "失败",
+                    (" · %s" % html.escape(str(title))) if title else "",
+                    (" · %s" % html.escape(str(err))) if err else "",
+                )
+            )
+        attempt_rows = (
+            '<section class="attempts"><h2>抓取记录</h2><ul>%s</ul></section>'
+            % "".join(lis)
+        )
+
+    # 样式里的 % 必须写成 %%，避免与 printf 格式冲突
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="zh-CN"><head><meta charset="utf-8">'
+        "<title>NSA 预览台 · %s</title>"
+        "<style>"
+        "body{font-family:Segoe UI,Microsoft YaHei,sans-serif;margin:24px;background:#f5f6f8;color:#1f2430;}"
+        "header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;}"
+        "h1{font-size:20px;margin:0 0 8px;}"
+        ".badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;}"
+        ".badge.ok{background:#d8f5e2;color:#146c2e;}"
+        ".badge.unavailable{background:#fde2e1;color:#8a1f17;}"
+        ".meta{color:#5b6472;font-size:13px;margin-bottom:20px;}"
+        ".frames{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));}"
+        "figure{margin:0;background:#fff;border:1px solid #d7dbe3;border-radius:8px;padding:10px;}"
+        "img{max-width:100%%;height:auto;display:block;background:#111;}"
+        "figcaption{margin-top:8px;font-size:12px;color:#5b6472;}"
+        ".unavailable{background:#fff;border:1px dashed #c9ced6;border-radius:8px;padding:28px;text-align:center;}"
+        ".unavailable strong{display:block;font-size:22px;margin-bottom:8px;}"
+        ".attempts{margin-top:24px;background:#fff;border:1px solid #d7dbe3;border-radius:8px;padding:12px 16px;}"
+        ".attempts h2{font-size:14px;margin:0 0 8px;}"
+        ".attempts li[data-ok=false]{color:#8a1f17;}"
+        ".note{margin-top:18px;font-size:12px;color:#5b6472;}"
+        "</style></head><body>"
+        "<header><div><h1>NSA 预览台</h1>"
+        '<p class="meta">任务：%s · 只抓 SLDWORKS.exe 窗口，不抓桌面，不依赖 CAD Studio</p></div>'
+        '<span class="badge %s">%s</span></header>\n'
+        "%s\n%s\n"
+        '<p class="note">预览失败不影响建模结果；抓不到窗口时保持「%s」，不会改抓桌面。</p>'
+        "</body></html>\n"
+    ) % (
+        safe_task,
+        safe_task,
+        status_class,
+        status_text,
+        body,
+        attempt_rows,
+        UNAVAILABLE_MESSAGE,
+    )
+
+
+def write_preview_page(
+    directory: str,
+    frames: Iterable[str] = (),
+    *,
+    available: Optional[bool] = None,
+    reason: str = "",
+    task_id: str = "",
+    capture_attempts: Optional[Sequence[Dict[str, Any]]] = None,
+    filename: str = "index.html",
+) -> str:
+    """把预览台写成本地 HTML。frames 为空或 available=False 时显示「预览不可用」。"""
+    basenames = [os.path.basename(str(frame)) for frame in frames if str(frame).strip()]
+    if available is False or not basenames:
+        is_available = False
+        show_frames: Sequence[str] = ()
+    else:
+        is_available = True
+        show_frames = basenames
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, filename)
+    page = render_workbench_html(
+        task_id=task_id,
+        available=is_available,
+        frames=show_frames,
+        reason=reason,
+        capture_attempts=capture_attempts,
+    )
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(page)
+    return path
+
+
+def run_preview_workbench(
+    directory: str,
+    *,
+    frames: int = 1,
+    task_id: str = "",
+    windows: Optional[Iterable[Dict[str, Any]]] = None,
+    desktop_hwnd: int = 0,
+) -> Dict[str, Any]:
+    """任务态预览台：只抓 SolidWorks 窗口；失败则写出「预览不可用」页面，不抓桌面。"""
+    if frames < 1:
+        raise ValueError("帧数至少为 1")
+    os.makedirs(directory, exist_ok=True)
+
+    # 若调用方未注入窗口列表，再枚举；但永远先过 choose_window，禁止桌面回退。
+    enumerated = False
+    window_list: Optional[List[Dict[str, Any]]]
+    desk = int(desktop_hwnd)
+    if windows is None:
+        window_list, desk = _windows_from_desktop()
+        enumerated = True
+    else:
+        window_list = list(windows)
+
+    chosen, reason = choose_window(window_list, desk)
+    attempts: List[Dict[str, Any]] = []
+    saved_frames: List[str] = []
+
+    if chosen is None:
+        # 明确不抓桌面：连 PrintWindow 都不调用
+        attempt = {"ok": False, "detail": {"error": reason, "desktop_fallback": False}}
+        page = write_preview_page(
+            directory,
+            frames=(),
+            available=False,
+            reason=reason,
+            task_id=task_id,
+            capture_attempts=[attempt],
+        )
+        page_text = open(page, encoding="utf-8").read()
+        manifest = os.path.join(directory, "preview_manifest.json")
+        with open(manifest, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump({
+                "available": False,
+                "message": UNAVAILABLE_MESSAGE,
+                "reason": reason,
+                "page": page,
+                "frames": [],
+                "desktop_fallback": False,
+                "task_id": task_id,
+            }, handle, ensure_ascii=False, indent=2)
+        checks = {
+            "one_solidworks_window": False,
+            "not_desktop": True,
+            "no_desktop_fallback": True,
+            "unavailable_or_frames_correct": UNAVAILABLE_MESSAGE in page_text,
+            "page_written": os.path.isfile(page),
+        }
+        return {
+            "ok": False,
+            "tool": "sw_preview_workbench",
+            "status": "preview_unavailable",
+            "available": False,
+            "message": UNAVAILABLE_MESSAGE,
+            "reason": reason,
+            "page": page,
+            "frames": [],
+            "capture_attempts": [attempt],
+            "detail": {
+                "task_id": task_id,
+                "enumerated_windows": enumerated,
+                "desktop_hwnd": desk,
+                "window_count": len(window_list),
+                "desktop_fallback": False,
+                "manifest": manifest,
+            },
+            "checks": checks,
+        }
+
+    # 有唯一 SolidWorks 窗口时再逐帧抓取；每一帧仍单独过滤，失败不改抓桌面。
+    for index in range(frames):
+        path = os.path.join(directory, "frame_%03d.bmp" % index)
+        row = capture_solidworks(path, windows=window_list, desktop_hwnd=desk)
+        attempts.append(row)
+        if row.get("ok"):
+            saved_frames.append(path)
+
+    available = len(saved_frames) > 0
+    fail_reason = ""
+    if not available:
+        fail_reason = (attempts[-1].get("detail") or {}).get("error") or reason or "窗口抓取失败"
+    page = write_preview_page(
+        directory,
+        frames=saved_frames,
+        available=available,
+        reason=fail_reason,
+        task_id=task_id,
+        capture_attempts=attempts,
+    )
+    page_text = open(page, encoding="utf-8").read()
+    if available:
+        unavailable_ok = (
+            'class="badge unavailable"' not in page_text
+            and 'role="status"' not in page_text
+            and all(os.path.basename(f) in page_text for f in saved_frames)
+        )
+    else:
+        unavailable_ok = UNAVAILABLE_MESSAGE in page_text
+
+    checks = {
+        "one_solidworks_window": True,
+        "not_desktop": int(chosen["hwnd"]) != desk and int(chosen["hwnd"]) > 0,
+        "no_desktop_fallback": True,
+        "frames_written": available,
+        "unavailable_or_frames_correct": unavailable_ok,
+        "page_written": os.path.isfile(page),
+    }
+    result = {
+        "ok": available and all(checks.values()),
+        "tool": "sw_preview_workbench",
+        "status": "ok" if available else "preview_unavailable",
+        "available": available,
+        "message": "可用" if available else UNAVAILABLE_MESSAGE,
+        "reason": fail_reason,
+        "page": page,
+        "frames": saved_frames,
+        "capture_attempts": attempts,
+        "detail": {
+            "task_id": task_id,
+            "hwnd": int(chosen["hwnd"]),
+            "title": chosen.get("title"),
+            "enumerated_windows": enumerated,
+            "desktop_hwnd": desk,
+            "desktop_fallback": False,
+        },
+        "checks": checks,
+    }
+    manifest = os.path.join(directory, "preview_manifest.json")
+    with open(manifest, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump({
+            "available": available,
+            "message": result["message"],
+            "reason": fail_reason,
+            "page": page,
+            "frames": [os.path.basename(f) for f in saved_frames],
+            "desktop_fallback": False,
+            "task_id": task_id,
+        }, handle, ensure_ascii=False, indent=2)
+    result["detail"]["manifest"] = manifest
+    return result
 
 
 def _print_window(hwnd: int, path: str) -> Tuple[int, int]:
