@@ -42,6 +42,34 @@ SW_END_MID_PLANE = 5
 SW_END_UP_TO_VERTEX = 6
 SW_END_UP_TO_SURFACE = 7
 
+# 真实 swEndConditions_e（FeatureCut4 / FeatureExtrusion3 通用）：
+#   Blind=0, ThroughAll=1, ThroughAllBoth=2, UpToVertex=3, UpToSurface=4,
+#   OffsetFromSurface=5, MidPlane=6, UpToBody=7
+# 上面那组 SW_END_* 常量里 mid_plane=5 / up_to_vertex=6 / up_to_surface=7
+# 与真实枚举不符（5 是 OffsetFromSurface、6 是 MidPlane、7 是 UpToBody）。
+# 切除用下面这个映射，避免踩到错误的常量。
+_CUT_END_BLIND = 0
+_CUT_END_THROUGH_ALL = 1
+_CUT_END_THROUGH_ALL_BOTH = 2
+_CUT_END_MID_PLANE = 6
+
+
+def _END_COND_CUT(direction: str, depth: float):
+    """direction → (T1, T2, D1)。D1 用米；through_all 时传 0。"""
+    d = (direction or "blind").lower()
+    if d == "through_all":
+        return _CUT_END_THROUGH_ALL, _CUT_END_BLIND, 0.0
+    if d == "through_all_both":
+        return _CUT_END_THROUGH_ALL, _CUT_END_THROUGH_ALL, 0.0
+    if d == "mid_plane":
+        return _CUT_END_MID_PLANE, _CUT_END_BLIND, _m(depth)
+    if d in ("up_to_vertex", "up_to_surface"):
+        raise ValueError(
+            "cut_extrude 不支持 %r：这两个终止条件需要额外的目标几何参数，"
+            "请用 direction='blind' 或 'through_all'。" % direction
+        )
+    return _CUT_END_BLIND, _CUT_END_BLIND, _m(depth)
+
 # Mate alignment
 SW_MATE_ALIGNED = 0
 SW_MATE_ANTI_ALIGNED = 1
@@ -592,9 +620,15 @@ class SolidWorksApp(BaseCADApp):
                       'mid_plane', 'up_to_vertex', 'up_to_surface'
             flip_direction: Flip extrusion direction
             draft_angle: Draft angle in degrees
-            is_cut: If True, performs a cut extrude
+            is_cut: If True, performs a cut extrude (delegates to cut_extrude)
         """
         doc = self._require_doc()
+        if is_cut:
+            # FeatureExtrusion3 没有切除开关（它的第 2 参是 Flip），
+            # 继续往下走只会建出凸台 —— 切除必须转给 cut_extrude。
+            return self.cut_extrude(depth=depth, direction=direction,
+                                    flip_direction=flip_direction,
+                                    draft_angle=draft_angle)
         fm = doc.FeatureManager
 
         end_cond = {
@@ -641,9 +675,93 @@ class SolidWorksApp(BaseCADApp):
         self._log("INFO", f"Extrude: depth={depth}, cut={is_cut}")
         return feat
 
-    def cut_extrude(self, depth: float, **kwargs):
-        """Cut extrude (remove material)."""
-        return self.extrude(depth=depth, is_cut=True, **kwargs)
+    def cut_extrude(self, depth: float, direction: str = "blind",
+                    flip_direction: bool = False, flip_side: bool = False,
+                    draft_angle: float = 0.0):
+        """切除拉伸（真正去掉材料）。
+
+        **不能走 `extrude(is_cut=True)`**：`IFeatureManager.FeatureExtrusion3`
+        根本没有切除开关，它的第 2 个参数是 `Flip`（翻转切除侧）。把 `is_cut`
+        传进去的结果是"在材料外面又加一块"（实测 1 000 000 → 1 008 000 mm³，
+        特征类型还是 `Extrusion`）。切除只有 `FeatureCut4` 这一条路。
+
+        Args:
+            depth: 切除深度 mm（`through_all` / `through_all_both` 时忽略）
+            direction: 'blind' | 'through_all' | 'through_all_both' | 'mid_plane'
+            flip_direction: 反向切除（False = 朝材料里切，cut 的默认方向与草图法向相反）
+            flip_side: 切轮廓**外侧**（而不是内侧）
+            draft_angle: 拔模角（度）
+        """
+        doc = self._require_doc()
+        fm = doc.FeatureManager
+        self._select_sketch_for_feature(doc)
+
+        # swEndConditions_e 的真实取值（与本模块顶部的 SW_END_* 常量不同，
+        # 那几个常量对 mid_plane/up_to_vertex/up_to_surface 是错的，见 _END_COND_CUT）
+        t1, t2, d1 = _END_COND_CUT(direction, depth)
+
+        draft_on = draft_angle > 0
+        ang = _r(draft_angle) if draft_on else 0.0
+
+        # FeatureCut4 的 27 参顺序（官方 CHM 逐字核对）：
+        # Sd, Flip, Dir, T1, T2, D1, D2, Dchk1, Dchk2, Ddir1, Ddir2, Dang1, Dang2,
+        # OffsetReverse1, OffsetReverse2, TranslateSurface1, TranslateSurface2,
+        # NormalCut, UseFeatScope, UseAutoSelect, AssemblyFeatureScope,
+        # AutoSelectComponents, PropagateFeatureToParts, T0, StartOffset,
+        # FlipStartOffset, OptimizeGeometry
+        args = [
+            True,                    # Sd：单边
+            bool(flip_side),         # Flip：反向侧切除
+            bool(flip_direction),    # Dir：False = 朝材料里
+            int(t1), int(t2),        # T1 / T2
+            d1, 0.0,                 # D1 / D2
+            draft_on, False,         # Dchk1 / Dchk2
+            False, False,            # Ddir1 / Ddir2
+            ang, 0.0,                # Dang1 / Dang2
+            False, False,            # OffsetReverse1 / 2
+            False, False,            # TranslateSurface1 / 2
+            False,                   # NormalCut（非钣金必须 False）
+            True,                    # UseFeatScope
+            True,                    # UseAutoSelect ← 必须 True，否则静默失败
+            False,                   # AssemblyFeatureScope
+            True,                    # AutoSelectComponents
+            True,                    # PropagateFeatureToParts
+            0,                       # T0 = swStartSketchPlane
+            0.0, False, False,       # StartOffset, FlipStartOffset, OptimizeGeometry
+        ]
+        feat = fm.FeatureCut4(*args)
+        if feat is None:
+            raise DrawingError(
+                "Cut extrude failed. Ensure a closed sketch profile is selected "
+                "and the cut direction points into the material."
+            )
+        self._log("INFO", f"CutExtrude: depth={depth}, dir={direction}, "
+                          f"flip_dir={flip_direction}, flip_side={flip_side}")
+        return feat
+
+    def _select_sketch_for_feature(self, doc):
+        """FeatureCut4 吃"已选中的草图"。草图还开着就先退出并选中它。"""
+        sm = doc.SketchManager
+        if sm.ActiveSketch is None:
+            return                      # 调用方已经选好了草图
+        sm.InsertSketch(True)           # 退出草图
+        name = None
+        for i in range(8):
+            try:
+                f = doc.FeatureByPositionReverse(i)
+            except Exception:
+                break
+            if f is None:
+                break
+            t = f.GetTypeName2
+            t = t() if callable(t) else t
+            if t == "ProfileFeature":
+                name = f.Name
+                break
+        if name:
+            doc.ClearSelection2(True)
+            doc.Extension.SelectByID2(name, "SKETCH", 0, 0, 0, False, 0,
+                                      self._null_callout(), 0)
 
     def revolve(self, angle: float = 360.0, is_cut: bool = False,
                 flip_direction: bool = False):

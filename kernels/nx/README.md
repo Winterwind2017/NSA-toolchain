@@ -78,9 +78,35 @@ python -m pytest -q tests        # 9 passed（离线：登记/判据负例/许�
 python -m nxkit selftest         # 102 条能力，动作与判据齐全，负例都能被拒绝
 python -m nxkit licenses         # 本机 4,420 feature，四档齐全
 python tools\check_consistency.py  # 五处数字一致（README/矩阵/STATUS/registry/快照）
+python tools\nxapi.py CreateDirection --python  # NXOpen API 签名查询（见下）
 python -m nxkit run              # 146/146，约 47 s（一次 NX 会话；DXF/DWG 翻译器占 34 s）
 python -m nxkit run --only solid,part   # 快速冒烟，约 15 s
 ```
+
+### `tools/nxapi.py` —— 查本机 NX 的 NXOpen API 签名
+
+不用装任何东西、不联网、不下模型：直接读 NX 自带的
+`<NX>\NXBIN\managed\NXOpen*.xml`（本机 NX2512 是 58 MB + 60 MB）。
+
+**为什么需要**：NX 的 Python 绑定 docstring 只给参数名、不给类型，而且常常与真实签名
+不符。实测踩过：docstring 写 `CreateDirection(origin, vector, update)`，实际要
+`(face, NXOpen.Sense.Forward, NXOpen.SmartObject.UpdateOption.WithinModeling)`
+—— `sense` 是枚举不是 bool，第三参是 `SmartObject.UpdateOption` 不是
+`Direction.UpdateOption`。盲试 12 种组合全错，查 XML 一次命中。
+
+```bash
+python tools/nxapi.py CreateDirection              # 所有重载 + 说明 + 许可证要求
+python tools/nxapi.py NXOpen.CAM.HoleBossGeom      # 整个类型
+python tools/nxapi.py --grep "hole axis"           # 全文搜摘要/参数说明
+python tools/nxapi.py CreateDirection --brief      # 只看签名
+python tools/nxapi.py CreateDirection --python     # 并排：绑定真实重载 + 对应 .NET 类型
+```
+
+`--python` 把两个来源对上（参数名来自实际安装的绑定，类型来自 XML），直接给出
+Python 侧可调用的签名。**限制**：NXOpen 只能在 NX 进程内导入，所以这一档要在 NX 里跑
+（`ug_run_python` / journal），NX 外跑只给 .NET 侧并提示怎么进 NX。
+
+找不到 XML 时设 `NX_MANAGED_DIR` 指向 `<NX>\NXBIN\managed`（Linux/macOS 同样适用）。
 
 2026-10-21 用**全新 clone** 复跑过：9 passed / selftest 102 / licenses 全绿 /
 真机 146 条全过；技能仓库 clone 后 `check_skill.py --check` 与 4 个测试同样通过。
