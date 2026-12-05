@@ -66,6 +66,9 @@ COVERAGE_MATRIX: List[Dict[str, Any]] = [
          "kernels/sw/tests/live_setback.py",
          "kernels/sw/tests/live_cnc_rest.py",
          "kernels/sw/tests/live_cnc_all.py",
+         # 保持线圆角的独立手工实现（不经过 swkit.verified.cnc.hold_line_fillet 封装），
+         # 与 live_cnc_all.py 里那一小项互为交叉验证
+         "kernels/sw/tests/live_hold_probe.py",
      ]},
     {"item": 14, "name": "DXF 制图检查报告",
      "tests": ["kernels/acad/tests/test_dxf_review.py"],
