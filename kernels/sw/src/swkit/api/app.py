@@ -1077,6 +1077,51 @@ class SolidWorksApp(BaseCADApp):
     #  ASSEMBLY OPERATIONS
     # ═══════════════════════════════════════════════════════════
 
+    def _set_fixed(self, doc, comp, want_fixed: bool, label: str):
+        """把组件设成固定/浮动。判据：**IsFixed 读回必须等于 want_fixed**。
+
+        `AddComponent5` 本身不固定组件，固定要另调
+        `IAssemblyDoc.FixComponent` / `UnfixComponent`。这两个调用失败时**也不抛
+        异常**，所以只能靠 IsFixed 读回判断。
+
+        选 mark 0/1 都试（本机 mark=0 可用），因为不同版本对选择标记的要求不一。
+
+        注意：`EditMakeRigid` / `EditMakeFlexible` 是"让**子装配**刚性/柔性"，
+        **不是固定组件** —— 本类的 `fix_component()` 用的就是它，属于同类假成功。
+        """
+        def is_fixed():
+            try:
+                v = comp.IsFixed
+                return bool(v() if callable(v) else v)
+            except Exception:                       # noqa: BLE001
+                return None
+
+        cur = is_fixed()
+        if cur is None:
+            raise DocumentError("读不到 %s 的 IsFixed，无法确认固定状态" % label)
+        if cur == want_fixed:
+            return
+        for mark in (0, 1):
+            try:
+                doc.ClearSelection2(True)
+                comp.Select2(False, mark)
+            except Exception:                       # noqa: BLE001
+                continue
+            try:
+                if want_fixed:
+                    doc.FixComponent()
+                else:
+                    doc.UnfixComponent()
+            except Exception:                       # noqa: BLE001
+                continue
+            if is_fixed() == want_fixed:
+                return
+        raise DocumentError(
+            "%s 设为 fixed=%s 失败：IsFixed 读回仍是 %s。"
+            "固定组件要用 IAssemblyDoc.FixComponent / UnfixComponent。"
+            % (label, want_fixed, is_fixed())
+        )
+
     def insert_component(self, file_path: str,
                          x: float = 0.0, y: float = 0.0, z: float = 0.0,
                          fixed: bool = False):
@@ -1096,8 +1141,11 @@ class SolidWorksApp(BaseCADApp):
         不抛异常、组件数照涨，但插进去的是别的文件（实测 10 个组件全变成
         零件1.SLDPRT）。`verified/asm_ops.py` 用的一直是正确顺序。
 
-        注意 `fixed` 目前**未实现**（AddComponent5 本身不固定组件，固定要另调
-        FixComponent），传 True 不会生效。
+        `fixed` 两个方向都会**强制生效**并用 IsFixed 读回校验：
+          True  → 固定（FixComponent）
+          False → 浮动（UnfixComponent）
+        因为 SolidWorks 会**自动固定空装配里的第一个组件**，不显式浮动的话
+        `fixed=False` 在首件上是静默失配的（实测 IsFixed 仍为 True）。
         """
         doc = self._require_doc()
         comp = doc.AddComponent5(
@@ -1121,7 +1169,8 @@ class SolidWorksApp(BaseCADApp):
                 "AddComponent5 的第一个参数必须是零件路径。"
                 % (os.path.basename(file_path), os.path.basename(str(got)))
             )
-        self._log("INFO", f"Component added: {comp.Name2}")
+        self._set_fixed(doc, comp, bool(fixed), os.path.basename(file_path))
+        self._log("INFO", f"Component added: {comp.Name2} (fixed={bool(fixed)})")
         return comp
 
     def add_mate(self, mate_type: str, entity1: str, entity2: str,

@@ -234,9 +234,45 @@ def insert_component(asm_doc: Any, part_path: str, x_mm: float = 0.0,
     want = os.path.basename(path).lower()
     have = os.path.basename(got_path).lower()
     out["detail"]["inserted_path"] = got_path
+
+    # `fixed` 两个方向都强制生效，并用 IsFixed 读回校验。
+    # 以前这个参数**完全被忽略**：传 True 不固定（实测 IsFixed=False）；
+    # 传 False 时 SolidWorks 又会**自动固定空装配的首件**（实测 IsFixed=True）——
+    # 两个方向都是静默失配。
+    fixed_ok = False
+    is_fixed_now = None
+    if comp is not None:
+        def _is_fixed():
+            try:
+                return bool(val(comp, "IsFixed", False))
+            except Exception:                   # noqa: BLE001
+                return None
+        is_fixed_now = _is_fixed()
+        if is_fixed_now is not None and is_fixed_now != bool(fixed):
+            for mark in (0, 1):
+                try:
+                    asm_doc.ClearSelection2(True)
+                    wrap(comp).Select2(False, mark)
+                except Exception:               # noqa: BLE001
+                    continue
+                try:
+                    if fixed:
+                        asm_doc.FixComponent()
+                    else:
+                        asm_doc.UnfixComponent()
+                except Exception:               # noqa: BLE001
+                    continue
+                is_fixed_now = _is_fixed()
+                if is_fixed_now == bool(fixed):
+                    break
+        fixed_ok = is_fixed_now == bool(fixed)
+    out["detail"]["fixed_requested"] = bool(fixed)
+    out["detail"]["is_fixed"] = is_fixed_now
+
     out["checks"] = {
         "count_increased": len(after) == before + 1,
         "path_matches": bool(have) and have == want,
+        "fixed_matches": fixed_ok,
     }
     out["ok"] = all(out["checks"].values())
     return out
