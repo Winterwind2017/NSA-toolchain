@@ -1087,7 +1087,7 @@ class SolidWorksApp(BaseCADApp):
         选 mark 0/1 都试（本机 mark=0 可用），因为不同版本对选择标记的要求不一。
 
         注意：`EditMakeRigid` / `EditMakeFlexible` 是"让**子装配**刚性/柔性"，
-        **不是固定组件** —— 本类的 `fix_component()` 用的就是它，属于同类假成功。
+        **不是固定组件**（本类的 `fix_component()` 以前用的就是它，已改）。
         """
         def is_fixed():
             try:
@@ -1245,17 +1245,36 @@ class SolidWorksApp(BaseCADApp):
         self.add_mate("ANGLE", entity1, entity2, distance_or_angle=angle)
 
     def fix_component(self, component_name: str, fix: bool = True):
-        """Fix or float a component."""
+        """固定/浮动一个已存在的组件（按名字）。判据：**IsFixed 读回必须等于 fix**。
+
+        以前用 `EditMakeRigid` / `EditMakeFlexible` —— 那是"让**子装配**刚性/柔性"，
+        不是固定组件；而且本机文档对象上**根本没有这两个成员**
+        （实测 `AttributeError: <unknown>.EditMakeRigid`），所以这个方法一调就抛异常。
+
+        正确 API 是 `IAssemblyDoc.FixComponent` / `UnfixComponent`，失败时**也不抛
+        异常**，判据只能靠 IsFixed 读回（见 `_set_fixed`）。
+
+        组件按 `Name2` 遍历匹配，不用 `SelectByID2(name, "COMPONENT")` ——
+        后者通常要求带装配体路径前缀（如 `fxA-1@装配体1`），只给 `fxA-1` 选不中。
+
+        注意：MCP / CLI 走的是 `verified/asm_ops.fix_component`（按索引），本方法
+        目前**没有调用方**，保留是为了按名字操作的场景。
+        """
         doc = self._require_doc()
-        doc.Extension.SelectByID2(
-            component_name, "COMPONENT", 0, 0, 0,
-            False, 0, self._null_callout(), 0,
-        )
-        if fix:
-            doc.EditMakeRigid()
-        else:
-            doc.EditMakeFlexible()
-        self._log("INFO", f"Component '{component_name}' fixed={fix}")
+        target = None
+        for c in (doc.GetComponents(True) or []):
+            try:
+                nm = c.Name2
+                nm = nm() if callable(nm) else nm
+            except Exception:                       # noqa: BLE001
+                continue
+            if str(nm) == component_name:
+                target = c
+                break
+        if target is None:
+            raise DocumentError("找不到组件 %r" % component_name)
+        self._set_fixed(doc, target, bool(fix), component_name)
+        self._log("INFO", "Component '%s' fixed=%s" % (component_name, bool(fix)))
 
     def check_interference(self) -> Dict:
         """Check interferences in the active assembly."""
