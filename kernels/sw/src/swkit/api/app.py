@@ -307,11 +307,42 @@ class SolidWorksApp(BaseCADApp):
         self._com_obj.OpenDoc6(filepath, 0, 0, "", 0, 0)
         self._log("INFO", f"Opened: {filepath}")
 
+    def _save_as(self, filepath: str, what: str):
+        """SaveAs3 + 判据：返回值必须为 0 且文件真的落盘。
+
+        `IModelDoc2.SaveAs3` 在 pywin32 晚绑定下只接受 **3 参**（4/5 参会报
+        "无效的参数数目"）。实测返回值语义：
+
+            0   成功，文件已写
+            1   失败：父目录不存在 / **该路径已被另一个打开的文档占用** / 只读位置
+            256 失败：扩展名与格式不匹配
+
+        失败时**不抛异常、文件保持原样**，所以以前这里记完 "Saved as:" 就算成功，
+        重建零件时磁盘上还是旧几何（假成功）。PITFALLS §3 早就写了"存完必须查
+        文件是否存在"，但代码没实现。
+        """
+        doc = self._require_doc()
+        ret = doc.SaveAs3(filepath, 0, 1)      # 1 = swSaveAsOptions_Silent
+        if ret != 0:
+            hint = {
+                1: "父目录不存在，或该路径已被另一个打开的文档占用（先关掉它）",
+                256: "扩展名与格式不匹配",
+            }.get(ret, "未知错误码")
+            raise DocumentError(
+                "%s 失败：SaveAs3 返回 %s（%s）。目标：%s"
+                % (what, ret, hint, filepath)
+            )
+        if not os.path.isfile(filepath):
+            raise DocumentError("%s 失败：SaveAs3 返回 0 但文件不存在：%s" % (what, filepath))
+        size = os.path.getsize(filepath)
+        if size <= 0:
+            raise DocumentError("%s 失败：文件 0 字节：%s" % (what, filepath))
+        self._log("INFO", "%s: %s (%d 字节)" % (what, filepath, size))
+
     def save_document(self, filepath: Optional[str] = None):
         doc = self._require_doc()
         if filepath:
-            doc.SaveAs3(filepath, 0, 0)
-            self._log("INFO", f"Saved as: {filepath}")
+            self._save_as(filepath, "另存为")
         else:
             doc.Save()
             self._log("INFO", "Saved")
@@ -354,29 +385,19 @@ class SolidWorksApp(BaseCADApp):
     # ─── Export ──────────────────────────────────────────────
 
     def export_pdf(self, filepath: str, **kwargs):
-        doc = self._require_doc()
-        doc.SaveAs3(filepath, 0, 0)
-        self._log("INFO", f"Exported PDF: {filepath}")
+        self._save_as(filepath, "导出 PDF")
 
     def export_dxf(self, filepath: str):
-        doc = self._require_doc()
-        doc.SaveAs3(filepath, 0, 0)
-        self._log("INFO", f"Exported DXF: {filepath}")
+        self._save_as(filepath, "导出 DXF")
 
     def export_step(self, filepath: str):
-        doc = self._require_doc()
-        doc.SaveAs3(filepath, 0, 0)
-        self._log("INFO", f"Exported STEP: {filepath}")
+        self._save_as(filepath, "导出 STEP")
 
     def export_iges(self, filepath: str):
-        doc = self._require_doc()
-        doc.SaveAs3(filepath, 0, 0)
-        self._log("INFO", f"Exported IGES: {filepath}")
+        self._save_as(filepath, "导出 IGES")
 
     def export_stl(self, filepath: str):
-        doc = self._require_doc()
-        doc.SaveAs3(filepath, 0, 0)
-        self._log("INFO", f"Exported STL: {filepath}")
+        self._save_as(filepath, "导出 STL")
 
     # ═══════════════════════════════════════════════════════════
     #  SKETCH OPERATIONS
@@ -1059,21 +1080,46 @@ class SolidWorksApp(BaseCADApp):
     def insert_component(self, file_path: str,
                          x: float = 0.0, y: float = 0.0, z: float = 0.0,
                          fixed: bool = False):
-        """Insert a component into the active assembly."""
+        """Insert a component into the active assembly.
+
+        `IAssemblyDoc::AddComponent5` 真签名（sldworks.tlb 读出，8 个输入参数）：
+
+            1. CompName                  BSTR   ← 零件路径必须在**第一位**
+            2. ConfigOption              long
+            3. NewConfigName             BSTR
+            4. UseConfigForPartReferences  BOOL
+            5. ExistingConfigName        BSTR
+            6/7/8. X, Y, Z               double
+
+        以前写成 `("", False, file_path, 0, 0, x, y, z)` —— 路径落在第 3 位
+        NewConfigName，CompName 是空的，SolidWorks 于是**回退到第一个打开的文档**：
+        不抛异常、组件数照涨，但插进去的是别的文件（实测 10 个组件全变成
+        零件1.SLDPRT）。`verified/asm_ops.py` 用的一直是正确顺序。
+
+        注意 `fixed` 目前**未实现**（AddComponent5 本身不固定组件，固定要另调
+        FixComponent），传 True 不会生效。
+        """
         doc = self._require_doc()
-        # IAssemblyDoc::AddComponent5 是 **8 参**：
-        #   (CompConfig, UseConfigForPart, NewPartPath, ConfigOption,
-        #    InsertedOption, X, Y, Z)
-        # 以前写成 7 参（把 file_path 当第一个参数），晚绑定报
-        # "非选择性的参数" → 返回 None → 所有装配插入都失败。
         comp = doc.AddComponent5(
-            "", False, file_path, 0, 0,
+            file_path, 0, "", False, "",
             _m(x), _m(y), _m(z),
         )
         if comp is None:
             raise DocumentError(
                 f"Failed to insert '{file_path}'. "
                 "Ensure the file exists and the active document is an assembly."
+            )
+        # 判据：读回路径必须就是请求的那个（不看返回值）
+        try:
+            got = comp.GetPathName
+            got = got() if callable(got) else got
+        except Exception:                       # noqa: BLE001
+            got = ""
+        if os.path.basename(str(got)).lower() != os.path.basename(file_path).lower():
+            raise DocumentError(
+                "插入了错误的组件：请求 %r，实际 %r。"
+                "AddComponent5 的第一个参数必须是零件路径。"
+                % (os.path.basename(file_path), os.path.basename(str(got)))
             )
         self._log("INFO", f"Component added: {comp.Name2}")
         return comp

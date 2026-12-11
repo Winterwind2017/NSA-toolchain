@@ -185,13 +185,17 @@ def insert_component(asm_doc: Any, part_path: str, x_mm: float = 0.0,
         return out
     try:
         _sw, md = com_doc()
-        # 真签名（8 参，顺序别搞错）：
-        #   AddComponent5(CompConfig, UseConfigForPart, NewPartPath,
-        #                 ConfigOption, InsertedOption, X, Y, Z)
-        # 两个坑：① 以前把 path 塞进第一个参数 CompConfig → 返回 None；
-        # ② 先 QueryInterface(IAssemblyDoc) 再调会报 "不支持此接口"(E_NOINTERFACE)，
-        #    **直接在 doc 上调**才行（本机实测；QueryInterface 只作兜底）。
-        args = ("", False, path, 0, 0,
+        # 真签名（sldworks.tlb 读出，8 个输入参数，**CompName 在第一位**）：
+        #   AddComponent5(CompName, ConfigOption, NewConfigName,
+        #                 UseConfigForPartReferences, ExistingConfigName, X, Y, Z)
+        #
+        # 以前写成 ("", False, path, 0, 0, x, y, z) —— 路径落在第 3 位 NewConfigName，
+        # CompName 是空的，SolidWorks **回退到第一个打开的文档**：不抛异常、组件数
+        # 照涨，但插进去的是别的文件。`verified/asm_ops.py` 用的一直是正确顺序。
+        #
+        # 另一个坑：先 QueryInterface(IAssemblyDoc) 再调会报 E_NOINTERFACE，
+        # **直接在 doc 上调**才行（本机实测；QueryInterface 只作兜底）。
+        args = (path, 0, "", False, "",
                 float(x_mm) / 1000.0, float(y_mm) / 1000.0, float(z_mm) / 1000.0)
         # 必须用 **晚绑定**（pywin32 Dispatch）调：comtypes 的 IModelDoc2 指针
         # 上调 IAssemblyDoc 的方法会报 E_NOINTERFACE "不支持此接口"（本机实测）。
@@ -217,8 +221,24 @@ def insert_component(asm_doc: Any, part_path: str, x_mm: float = 0.0,
     out["detail"]["components_after"] = len(after)
     if comp is None:
         out["detail"]["note"] = "AddComponent5 返回 None（零件未预先打开时会这样）"
-    out["checks"] = {"count_increased": len(after) == before + 1}
-    out["ok"] = out["checks"]["count_increased"]
+    # 判据必须查**路径读回**，不能只查计数。
+    # 以前只判 count_increased，参数顺序写错（路径落在 NewConfigName）时
+    # SolidWorks 会回退到第一个打开的文档 —— 计数照涨、判据通过，插进去的却是
+    # 别的文件。这就是 docstring 里写的"路径读回一致"一直没被真正验证的原因。
+    got_path = ""
+    if comp is not None:
+        try:
+            got_path = str(val(comp, "GetPathName") or "")
+        except Exception:                       # noqa: BLE001
+            got_path = ""
+    want = os.path.basename(path).lower()
+    have = os.path.basename(got_path).lower()
+    out["detail"]["inserted_path"] = got_path
+    out["checks"] = {
+        "count_increased": len(after) == before + 1,
+        "path_matches": bool(have) and have == want,
+    }
+    out["ok"] = all(out["checks"].values())
     return out
 
 
