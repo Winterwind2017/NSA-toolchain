@@ -36,3 +36,7 @@ Thumbs.db
 desktop.ini
 # 本地隐私名单（不进仓库）
 .banned_terms.txt
+
+# 知识库运行期索引产物（按需由 kb/scripts/kb_index.py 生成）
+kb/kb.sqlite
+kb/manifest.json

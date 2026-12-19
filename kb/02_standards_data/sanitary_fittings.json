@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "L2-STD-SANITARY-FITTINGS",
+  "title": "卫生级不锈钢管件、快装卡盘（Tri-Clamp）与球阀常用规格表",
+  "layer": "L2",
+  "standards": ["ISO 2852", "DIN 32676", "SMS 3008", "3A"],
+  "tags": ["卫生级", "快装卡盘", "卡盘", "球阀", "三通球阀", "气动球阀", "管路", "Ø32", "Ø51", "Ø50.5", "Ø64", "SS304", "PTFE"],
+  "source": "ISO 2852 / 3A 卫生级快装卡盘标准 + 常用 304 卫生级球阀样本",
+  "confidence": "standard",
+  "notes": [
+    "国内流体/涂料/食品非标设备最常用的两种规格：Ø32（1-1/4\"）配 Ø50.5 卡盘；Ø51（2\"）配 Ø64 卡盘。",
+    "缸盖穿管过孔应比管外径大 2~3 mm（如 Ø32 管配 Ø34 孔，Ø51 管配 Ø54 孔），严禁按公称通径开小孔。",
+    "密封垫常用 PTFE（聚四氟乙烯）或硅胶/EPDM，装配体建模时法兰端面间预留 0.5~2 mm 垫片位避免误报干涉。"
+  ],
+  "tri_clamp_tubes": [
+    {"nominal_inch": "3/4\"",   "tube_od_mm": 19.0, "wall_mm": 1.5, "ferrule_od_mm": 50.5, "lid_clearance_hole_mm": 21.0},
+    {"nominal_inch": "1\"",     "tube_od_mm": 25.4, "wall_mm": 1.5, "ferrule_od_mm": 50.5, "lid_clearance_hole_mm": 28.0},
+    {"nominal_inch": "1-1/4\"", "tube_od_mm": 32.0, "wall_mm": 1.5, "ferrule_od_mm": 50.5, "lid_clearance_hole_mm": 34.0},
+    {"nominal_inch": "1-1/2\"", "tube_od_mm": 38.0, "wall_mm": 1.5, "ferrule_od_mm": 50.5, "lid_clearance_hole_mm": 40.0},
+    {"nominal_inch": "2\"",     "tube_od_mm": 51.0, "wall_mm": 2.0, "ferrule_od_mm": 64.0, "lid_clearance_hole_mm": 54.0},
+    {"nominal_inch": "2-1/2\"", "tube_od_mm": 63.5, "wall_mm": 2.0, "ferrule_od_mm": 77.5, "lid_clearance_hole_mm": 66.5},
+    {"nominal_inch": "3\"",     "tube_od_mm": 76.0, "wall_mm": 2.0, "ferrule_od_mm": 91.0, "lid_clearance_hole_mm": 79.0},
+    {"nominal_inch": "4\"",     "tube_od_mm": 102.0,"wall_mm": 2.0, "ferrule_od_mm": 119.0,"lid_clearance_hole_mm": 105.0}
+  ],
+  "ball_valves_typical": [
+    {"type": "手动两通卫生球阀", "nominal": "1-1/4\" (Ø32)", "face_to_face_mm": 105, "body_od_mm": 66, "ferrule_od_mm": 50.5, "seal": "PTFE"},
+    {"type": "手动三通卫生球阀", "nominal": "2\" (Ø51)",     "face_to_face_mm": 120, "body_od_mm": 88, "ferrule_od_mm": 64.0, "seal": "PTFE"},
+    {"type": "常闭气动卫生球阀", "nominal": "2\" (Ø51)",     "face_to_face_mm": 120, "body_od_mm": 88, "ferrule_od_mm": 64.0, "actuator_box_mm": [150, 95, 95], "seal": "PTFE"}
+  ]
+}

@@ -1,0 +1,582 @@
+{
+  "source": "",
+  "edition": "《机械设计手册》第6版 成大先主编（化学工业出版社）全 5 卷，8512 页，扫描件",
+  "built": "2026-09-12",
+  "method": "页眉页码抽样 OCR（每卷 step=40 页，左/右两侧区域）→ 按篇归组取「PDF页 − 篇内页码」中位数得偏移",
+  "validation": "第3、5卷与本 PDF 内置书签交叉验证：5+3 个篇的边界完全一致（首个篇差 2 页，为分册扉页）",
+  "formula": "PDF页 = 书页 + offset（书页形如 7-419 表示第7篇第419页）；书页 = PDF页 − offset",
+  "known_ocr_errors": [
+    "第1卷 PDF p.281 读作 4-256，实为 1-256（篇号 1 误读为 4）",
+    "第2卷 PDF p.641 读作 4-256，实为篇7 页约260（误读，已剔除该伪篇组）",
+    "第1卷 PDF p.801 读作 1-77，实为 1-776（漏读）",
+    "第5卷 PDF p.161 读作 21-1429，不可能，实为 21-129 附近（误读）"
+  ],
+  "volumes": [
+    {
+      "volume": 1,
+      "file": "机械设计手册 第1卷 第6版 成大先主编.pdf",
+      "total_pages": 2019,
+      "page_number_side": "偶数页右上 / 奇数页左上",
+      "pian": [
+        {
+          "pian": 1,
+          "name": "一般设计资料",
+          "offset": 25,
+          "book_page_1_pdf": 26,
+          "pdf_cover": 26,
+          "pdf_first_numbered": 29,
+          "pdf_range": [
+            26,
+            855
+          ],
+          "book_page_range": [
+            1,
+            830
+          ],
+          "samples": 20,
+          "name_source": "第6版前言原文"
+        },
+        {
+          "pian": 2,
+          "name": "机械制图、极限与配合、形状和位置公差及表面结构",
+          "offset": 855,
+          "book_page_1_pdf": 856,
+          "pdf_cover": 856,
+          "pdf_first_numbered": 863,
+          "pdf_range": [
+            856,
+            1141
+          ],
+          "book_page_range": [
+            1,
+            286
+          ],
+          "samples": 5,
+          "name_source": "总目录 + 第1章「机械制图」核对"
+        },
+        {
+          "pian": 3,
+          "name": "常用机械工程材料",
+          "offset": 1141,
+          "book_page_1_pdf": 1142,
+          "pdf_cover": 1142,
+          "pdf_first_numbered": 1147,
+          "pdf_range": [
+            1142,
+            1653
+          ],
+          "book_page_range": [
+            1,
+            512
+          ],
+          "samples": 13,
+          "name_source": "总目录 + 第1章「黑色金属材料」核对"
+        },
+        {
+          "pian": 4,
+          "name": "机构",
+          "offset": 1653,
+          "book_page_1_pdf": 1654,
+          "pdf_cover": 1654,
+          "pdf_first_numbered": 1657,
+          "pdf_range": [
+            1654,
+            1917
+          ],
+          "book_page_range": [
+            1,
+            264
+          ],
+          "samples": 7,
+          "name_source": "总目录 + 第1章「机构分析的常用方法」核对"
+        },
+        {
+          "pian": 5,
+          "name": "机械产品结构设计",
+          "offset": 1917,
+          "book_page_1_pdf": 1918,
+          "pdf_cover": 1918,
+          "pdf_first_numbered": 1921,
+          "pdf_range": [
+            1918,
+            2019
+          ],
+          "book_page_range": [
+            1,
+            102
+          ],
+          "samples": 1,
+          "name_source": "第6版前言原文 + 第1章核对"
+        }
+      ]
+    },
+    {
+      "volume": 2,
+      "file": "机械设计手册 第2卷 第6版 成大先主编.pdf",
+      "total_pages": 1697,
+      "page_number_side": "偶数页右上 / 奇数页左上",
+      "pian": [
+        {
+          "pian": 6,
+          "name": "连接与紧固",
+          "offset": 23,
+          "book_page_1_pdf": 24,
+          "pdf_cover": 24,
+          "pdf_first_numbered": 27,
+          "pdf_range": [
+            24,
+            381
+          ],
+          "book_page_range": [
+            1,
+            358
+          ],
+          "samples": 9,
+          "name_source": "第1章「螺纹及螺纹连接」核对"
+        },
+        {
+          "pian": 7,
+          "name": "轴及其连接",
+          "offset": 381,
+          "book_page_1_pdf": 382,
+          "pdf_cover": 382,
+          "pdf_first_numbered": 385,
+          "pdf_range": [
+            382,
+            835
+          ],
+          "book_page_range": [
+            1,
+            454
+          ],
+          "samples": 8,
+          "name_source": "第1章「轴、曲轴和软轴」核对 + 制动器表 7-419 实测"
+        },
+        {
+          "pian": 8,
+          "name": "轴承",
+          "offset": 835,
+          "book_page_1_pdf": 836,
+          "pdf_cover": 836,
+          "pdf_first_numbered": 839,
+          "pdf_range": [
+            836,
+            1381
+          ],
+          "book_page_range": [
+            1,
+            546
+          ],
+          "samples": 14,
+          "name_source": "第1章「滑动轴承」核对"
+        },
+        {
+          "pian": 9,
+          "name": "起重运输机械零部件",
+          "offset": 1381,
+          "book_page_1_pdf": 1382,
+          "pdf_cover": 1382,
+          "pdf_first_numbered": 1385,
+          "pdf_range": [
+            1382,
+            1573
+          ],
+          "book_page_range": [
+            1,
+            192
+          ],
+          "samples": 5,
+          "name_source": "第1章「起重机械零部件」核对"
+        },
+        {
+          "pian": 10,
+          "name": "操作件、小五金及管件",
+          "offset": 1573,
+          "book_page_1_pdf": 1574,
+          "pdf_cover": 1574,
+          "pdf_first_numbered": 1577,
+          "pdf_range": [
+            1574,
+            1697
+          ],
+          "book_page_range": [
+            1,
+            124
+          ],
+          "samples": 3,
+          "name_source": "第1章「操作件及小五金」核对"
+        }
+      ]
+    },
+    {
+      "volume": 3,
+      "file": "机械设计手册 第3卷 第6版 成大先主编.pdf",
+      "total_pages": 1644,
+      "page_number_side": "偶数页右上 / 奇数页左上",
+      "pian": [
+        {
+          "pian": 11,
+          "name": "润滑与密封",
+          "offset": 25,
+          "book_page_1_pdf": 26,
+          "pdf_cover": 26,
+          "pdf_first_numbered": 29,
+          "pdf_range": [
+            26,
+            507
+          ],
+          "book_page_range": [
+            1,
+            482
+          ],
+          "samples": 12,
+          "name_source": "PDF 书签「第11篇 润滑与密封」"
+        },
+        {
+          "pian": 12,
+          "name": "弹簧",
+          "offset": 507,
+          "book_page_1_pdf": 508,
+          "pdf_cover": 508,
+          "pdf_first_numbered": 511,
+          "pdf_range": [
+            508,
+            727
+          ],
+          "book_page_range": [
+            1,
+            220
+          ],
+          "samples": 6,
+          "name_source": "PDF 书签「第12篇 弹簧」"
+        },
+        {
+          "pian": 13,
+          "name": "螺旋传动、摩擦轮传动",
+          "offset": 727,
+          "book_page_1_pdf": 728,
+          "pdf_cover": 728,
+          "pdf_first_numbered": 731,
+          "pdf_range": [
+            728,
+            803
+          ],
+          "book_page_range": [
+            1,
+            76
+          ],
+          "samples": 2,
+          "name_source": "PDF 书签"
+        },
+        {
+          "pian": 14,
+          "name": "带、链传动",
+          "offset": 803,
+          "book_page_1_pdf": 804,
+          "pdf_cover": 804,
+          "pdf_first_numbered": 807,
+          "pdf_range": [
+            804,
+            945
+          ],
+          "book_page_range": [
+            1,
+            142
+          ],
+          "samples": 3,
+          "name_source": "PDF 书签"
+        },
+        {
+          "pian": 15,
+          "name": "齿轮传动",
+          "offset": 945,
+          "book_page_1_pdf": 946,
+          "pdf_cover": 946,
+          "pdf_first_numbered": 949,
+          "pdf_range": [
+            946,
+            1644
+          ],
+          "book_page_range": [
+            1,
+            699
+          ],
+          "samples": 18,
+          "name_source": "PDF 书签"
+        }
+      ]
+    },
+    {
+      "volume": 4,
+      "file": "机械设计手册 第4卷 第6版 成大先主编.pdf",
+      "total_pages": 1299,
+      "page_number_side": "偶数页左上 / 奇数页右上",
+      "pian": [
+        {
+          "pian": 16,
+          "name": "多点啮合柔性传动",
+          "offset": 4,
+          "book_page_1_pdf": 5,
+          "pdf_cover": 5,
+          "pdf_first_numbered": 8,
+          "pdf_range": [
+            5,
+            96
+          ],
+          "book_page_range": [
+            1,
+            92
+          ],
+          "samples": 2,
+          "name_source": "总目录 + 第1章「概述・原理和特征」核对"
+        },
+        {
+          "pian": 17,
+          "name": "减速器、变速器",
+          "offset": 96,
+          "book_page_1_pdf": 97,
+          "pdf_cover": 97,
+          "pdf_first_numbered": 100,
+          "pdf_range": [
+            97,
+            530
+          ],
+          "book_page_range": [
+            1,
+            434
+          ],
+          "samples": 10,
+          "name_source": "总目录 + 第1章「减速器设计一般资料」核对"
+        },
+        {
+          "pian": 18,
+          "name": "常用电机、电器及电动装置（篇名 OCR 截断，待校核）",
+          "offset": 530,
+          "book_page_1_pdf": 531,
+          "pdf_cover": 531,
+          "pdf_first_numbered": 534,
+          "pdf_range": [
+            531,
+            856
+          ],
+          "book_page_range": [
+            1,
+            326
+          ],
+          "samples": 8,
+          "name_source": "第1章「常用电机」核对"
+        },
+        {
+          "pian": 19,
+          "name": "机械振动的控制及利用",
+          "offset": 856,
+          "book_page_1_pdf": 857,
+          "pdf_cover": 857,
+          "pdf_first_numbered": 860,
+          "pdf_range": [
+            857,
+            1094
+          ],
+          "book_page_range": [
+            1,
+            238
+          ],
+          "samples": 6,
+          "name_source": "总目录 + 本篇符号页核对"
+        },
+        {
+          "pian": 20,
+          "name": "机架设计",
+          "offset": 1094,
+          "book_page_1_pdf": 1095,
+          "pdf_cover": 1095,
+          "pdf_first_numbered": 1098,
+          "pdf_range": [
+            1095,
+            1299
+          ],
+          "book_page_range": [
+            1,
+            205
+          ],
+          "samples": 5,
+          "name_source": "总目录 + 本篇符号页核对"
+        }
+      ]
+    },
+    {
+      "volume": 5,
+      "file": "机械设计手册 第5卷 第6版 成大先主编.pdf",
+      "total_pages": 1853,
+      "page_number_side": "偶数页左上 / 奇数页右上",
+      "pian": [
+        {
+          "pian": 21,
+          "name": "液压传动",
+          "offset": 32,
+          "book_page_1_pdf": 33,
+          "pdf_cover": 33,
+          "pdf_first_numbered": 36,
+          "pdf_range": [
+            33,
+            834
+          ],
+          "book_page_range": [
+            1,
+            802
+          ],
+          "samples": 20,
+          "name_source": "PDF 书签「第21篇 液压传动」"
+        },
+        {
+          "pian": 22,
+          "name": "液压控制",
+          "offset": 834,
+          "book_page_1_pdf": 835,
+          "pdf_cover": 835,
+          "pdf_first_numbered": 838,
+          "pdf_range": [
+            835,
+            1278
+          ],
+          "book_page_range": [
+            1,
+            444
+          ],
+          "samples": 11,
+          "name_source": "PDF 书签「第22篇 液压控制」"
+        },
+        {
+          "pian": 23,
+          "name": "气压传动",
+          "offset": 1278,
+          "book_page_1_pdf": 1279,
+          "pdf_cover": 1279,
+          "pdf_first_numbered": 1282,
+          "pdf_range": [
+            1279,
+            1853
+          ],
+          "book_page_range": [
+            1,
+            575
+          ],
+          "samples": 14,
+          "name_source": "PDF 书签「第23篇 气压传动」"
+        }
+      ]
+    }
+  ],
+  "topics": [
+    {
+      "pian": 6,
+      "keywords": "螺纹、螺栓、螺钉、键、花键、销、铆接、焊接、过盈配合、粘接",
+      "name": "连接与紧固"
+    },
+    {
+      "pian": 2,
+      "keywords": "公差配合、极限与偏差、形位公差、表面结构、机械制图、图样画法",
+      "name": "机械制图、极限与配合、形状和位置公差及表面结构"
+    },
+    {
+      "pian": 3,
+      "keywords": "材料牌号、力学性能、热处理、表面处理、材料选用",
+      "name": "常用机械工程材料"
+    },
+    {
+      "pian": 4,
+      "keywords": "凸轮、连杆、间歇运动、组合机构、机构自由度与选型",
+      "name": "机构"
+    },
+    {
+      "pian": 7,
+      "keywords": "轴、曲轴、软轴、联轴器、离合器、制动器、轴毂连接",
+      "name": "轴及其连接"
+    },
+    {
+      "pian": 8,
+      "keywords": "滚动轴承、滑动轴承、轴承座、润滑与寿命计算",
+      "name": "轴承"
+    },
+    {
+      "pian": 12,
+      "keywords": "弹簧（圆柱螺旋、碟形、板簧）",
+      "name": "弹簧"
+    },
+    {
+      "pian": 13,
+      "keywords": "螺旋传动、梯形丝杠、滚珠丝杠、摩擦轮传动",
+      "name": "螺旋传动、摩擦轮传动"
+    },
+    {
+      "pian": 14,
+      "keywords": "同步带、V 带、平带、链条、链轮",
+      "name": "带、链传动"
+    },
+    {
+      "pian": 15,
+      "keywords": "齿轮、蜗杆、齿条、行星传动参数与强度",
+      "name": "齿轮传动"
+    },
+    {
+      "pian": 17,
+      "keywords": "减速器、变速器、减速电机选型资料",
+      "name": "减速器、变速器"
+    },
+    {
+      "pian": 18,
+      "keywords": "电机、电器、电动装置选型与特性",
+      "name": "常用电机、电器及电动装置"
+    },
+    {
+      "pian": 20,
+      "keywords": "机架、底座、焊接结构件、结构刚度与设计准则",
+      "name": "机架设计"
+    },
+    {
+      "pian": 5,
+      "keywords": "机械产品结构设计准则（巧例与错例）",
+      "name": "机械产品结构设计"
+    },
+    {
+      "pian": 11,
+      "keywords": "润滑方式、润滑装置、密封结构与选型",
+      "name": "润滑与密封"
+    },
+    {
+      "pian": 9,
+      "keywords": "输送、起重、装卸机械零部件（滚筒、链板、制动轮等）",
+      "name": "起重运输机械零部件"
+    },
+    {
+      "pian": 10,
+      "keywords": "手柄、把手、小五金、管件、管接头",
+      "name": "操作件、小五金及管件"
+    },
+    {
+      "pian": 21,
+      "keywords": "液压缸、液压泵、液压阀、液压站、液压回路计算",
+      "name": "液压传动"
+    },
+    {
+      "pian": 22,
+      "keywords": "液压控制、伺服阀、比例阀、电液控制",
+      "name": "液压控制"
+    },
+    {
+      "pian": 23,
+      "keywords": "气缸、气动阀、气源处理、真空、气动回路",
+      "name": "气压传动"
+    },
+    {
+      "pian": 19,
+      "keywords": "振动控制、隔振、减振、模态与共振规避",
+      "name": "机械振动的控制及利用"
+    },
+    {
+      "pian": 16,
+      "keywords": "多点啮合柔性传动（大扭矩慢速回转）",
+      "name": "多点啮合柔性传动"
+    }
+  ]
+}

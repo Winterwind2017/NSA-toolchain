@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "L2-STD-GB25198-HEADS",
+  "title": "GB/T 25198 标准 2:1 椭圆形封头（EHA 内径基准）常用规格表",
+  "layer": "L2",
+  "standards": ["GB/T 25198-2015", "EHA"],
+  "tags": ["封头", "椭圆封头", "EHA", "容器", "缸体", "直边", "容积", "2:1封头"],
+  "source": "GB/T 25198-2015 标准椭圆形封头几何公式（hi = Di/4，V_ellip = pi*Di^3/24，V_cyl = pi*Di^2*h0/4）",
+  "confidence": "standard",
+  "notes": [
+    "标准 2:1 椭圆形封头曲面深度 hi = Di / 4，建模时切忌漏掉直边段高度 h0（通常 25 mm 或 40 mm）！",
+    "以 Ø1100×4（h0=25, hi=275）为例：仅封头内容积即约 198 L；配 320 mm 直筒（304 L）总容积 502 L ≈ 500 L。"
+  ],
+  "items": [
+    {"code": "EHA-600",  "Di_mm": 600,  "hi_mm": 150.0, "default_h0_mm": 25, "V_head_L": 35.3,  "V_straight_h0_L": 7.1,  "V_total_L": 42.4},
+    {"code": "EHA-800",  "Di_mm": 800,  "hi_mm": 200.0, "default_h0_mm": 25, "V_head_L": 67.0,  "V_straight_h0_L": 12.6, "V_total_L": 79.6},
+    {"code": "EHA-900",  "Di_mm": 900,  "hi_mm": 225.0, "default_h0_mm": 25, "V_head_L": 95.4,  "V_straight_h0_L": 15.9, "V_total_L": 111.3},
+    {"code": "EHA-1000", "Di_mm": 1000, "hi_mm": 250.0, "default_h0_mm": 25, "V_head_L": 130.9, "V_straight_h0_L": 19.6, "V_total_L": 150.5},
+    {"code": "EHA-1100", "Di_mm": 1100, "hi_mm": 275.0, "default_h0_mm": 25, "V_head_L": 174.2, "V_straight_h0_L": 23.8, "V_total_L": 198.0},
+    {"code": "EHA-1200", "Di_mm": 1200, "hi_mm": 300.0, "default_h0_mm": 25, "V_head_L": 226.2, "V_straight_h0_L": 28.3, "V_total_L": 254.5},
+    {"code": "EHA-1400", "Di_mm": 1400, "hi_mm": 350.0, "default_h0_mm": 25, "V_head_L": 359.2, "V_straight_h0_L": 38.5, "V_total_L": 397.7},
+    {"code": "EHA-1600", "Di_mm": 1600, "hi_mm": 400.0, "default_h0_mm": 40, "V_head_L": 536.2, "V_straight_h0_L": 80.4, "V_total_L": 616.6}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "L3-REF-HANDBOOK-ANCHORS",
+  "title": "《机械设计手册》第 6 版高频查表锚点与取页路由",
+  "layer": "L3",
+  "standards": ["机械设计手册第6版"],
+  "tags": ["机械设计手册", "查表", "页图", "render_page", "制动器", "螺纹", "轴承", "公差", "机架", "气动", "液压", "齿轮", "弹簧"],
+  "source": "成大先主编《机械设计手册》第 6 版 5 卷 8512 页（本地扫描件，搭配 ww-nsa-design/scripts/render_page.py 渲染读图）",
+  "confidence": "standard",
+  "render_script": "skills/ww-nsa-design/scripts/render_page.py",
+  "verified_page_anchors": [
+    {"topic": "制动器规格表（已实测页眉校验通过）", "volume": 2, "pian": 7, "book_page": "7-419", "pdf_page": 800, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --book-page 7-419 --verify"},
+    {"topic": "连接与紧固（螺纹、螺栓、键、销、焊接）起始页", "volume": 2, "pian": 6, "book_page": "6-1", "pdf_page": 24, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 6 --page 1"},
+    {"topic": "极限与配合、形位公差与表面结构起始页", "volume": 1, "pian": 2, "book_page": "2-1", "pdf_page": 856, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 2 --page 1"},
+    {"topic": "常用机械工程材料起始页", "volume": 1, "pian": 3, "book_page": "3-1", "pdf_page": 1142, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 3 --page 1"},
+    {"topic": "滚动/滑动轴承与润滑寿命起始页", "volume": 2, "pian": 8, "book_page": "8-1", "pdf_page": 836, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 8 --page 1"},
+    {"topic": "润滑与密封结构选型起始页", "volume": 3, "pian": 11, "book_page": "11-1", "pdf_page": 26, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 11 --page 1"},
+    {"topic": "弹簧设计起始页（已校验 12-30）", "volume": 3, "pian": 12, "book_page": "12-30", "pdf_page": 537, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --book-page 12-30 --verify"},
+    {"topic": "螺旋传动与滚珠丝杠起始页", "volume": 3, "pian": 13, "book_page": "13-1", "pdf_page": 728, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 13 --page 1"},
+    {"topic": "齿轮传动设计起始页", "volume": 3, "pian": 15, "book_page": "15-1", "pdf_page": 946, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 15 --page 1"},
+    {"topic": "常用电机与电动装置（已校验 18-50）", "volume": 4, "pian": 18, "book_page": "18-50", "pdf_page": 580, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --book-page 18-50 --verify"},
+    {"topic": "机架、底座与焊接结构件设计准则起始页", "volume": 4, "pian": 20, "book_page": "20-1", "pdf_page": 1095, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --pian 20 --page 1"},
+    {"topic": "气压传动（气缸/气阀/气源处理，已校验 23-100）", "volume": 5, "pian": 23, "book_page": "23-100", "pdf_page": 1378, "cmd": "python skills/ww-nsa-design/scripts/render_page.py --book-page 23-100 --verify"}
+  ]
+}

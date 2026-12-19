@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "L2-STD-THREADS-G-METRIC",
+  "title": "常用公制粗牙螺纹（GB/T 196）与非密封管螺纹 G 系列（GB/T 7307）速查表",
+  "layer": "L2",
+  "standards": ["GB/T 196-2003", "GB/T 5277-1985", "GB/T 7307-2001", "ISO 228-1"],
+  "tags": ["螺纹", "底孔", "过孔", "通孔", "G1/2", "管螺纹", "内丝", "螺栓", "紧固件", "M6", "M8", "M10", "M12", "M16"],
+  "source": "GB/T 196 / GB/T 5277（中等装配过孔） / GB/T 7307（ISO 228-1 非螺纹密封管螺纹）",
+  "confidence": "standard",
+  "metric_coarse": [
+    {"size": "M3",  "pitch_mm": 0.5,  "tap_drill_mm": 2.5,  "clearance_medium_mm": 3.4,  "hex_s_mm": 5.5},
+    {"size": "M4",  "pitch_mm": 0.7,  "tap_drill_mm": 3.3,  "clearance_medium_mm": 4.5,  "hex_s_mm": 7.0},
+    {"size": "M5",  "pitch_mm": 0.8,  "tap_drill_mm": 4.2,  "clearance_medium_mm": 5.5,  "hex_s_mm": 8.0},
+    {"size": "M6",  "pitch_mm": 1.0,  "tap_drill_mm": 5.0,  "clearance_medium_mm": 6.6,  "hex_s_mm": 10.0, "note": "接线盒板常用 Ø7 通孔配 M6 螺栓"},
+    {"size": "M8",  "pitch_mm": 1.25, "tap_drill_mm": 6.8,  "clearance_medium_mm": 9.0,  "hex_s_mm": 13.0},
+    {"size": "M10", "pitch_mm": 1.5,  "tap_drill_mm": 8.5,  "clearance_medium_mm": 11.0, "hex_s_mm": 16.0},
+    {"size": "M12", "pitch_mm": 1.75, "tap_drill_mm": 10.2, "clearance_medium_mm": 13.5, "hex_s_mm": 18.0},
+    {"size": "M16", "pitch_mm": 2.0,  "tap_drill_mm": 14.0, "clearance_medium_mm": 17.5, "hex_s_mm": 24.0, "note": "机架支座常用 Ø18 过孔配 M16 螺栓"},
+    {"size": "M20", "pitch_mm": 2.5,  "tap_drill_mm": 17.5, "clearance_medium_mm": 22.0, "hex_s_mm": 30.0}
+  ],
+  "g_pipe_threads": [
+    {"size": "G1/8",   "tpi": 28, "pitch_mm": 0.907, "major_d_mm": 9.728,  "minor_d_mm": 8.566,  "tap_drill_mm": 8.8,  "weld_boss_od_mm": 16},
+    {"size": "G1/4",   "tpi": 19, "pitch_mm": 1.337, "major_d_mm": 13.157, "minor_d_mm": 11.445, "tap_drill_mm": 11.8, "weld_boss_od_mm": 20},
+    {"size": "G3/8",   "tpi": 19, "pitch_mm": 1.337, "major_d_mm": 16.662, "minor_d_mm": 14.950, "tap_drill_mm": 15.2, "weld_boss_od_mm": 24},
+    {"size": "G1/2",   "tpi": 14, "pitch_mm": 1.814, "major_d_mm": 20.955, "minor_d_mm": 18.631, "tap_drill_mm": 19.0, "weld_boss_od_mm": 28, "note": "容器底部常用 G1/2 内丝焊接接头（外径约 Ø28，外伸 20 mm）"},
+    {"size": "G3/4",   "tpi": 14, "pitch_mm": 1.814, "major_d_mm": 26.441, "minor_d_mm": 24.117, "tap_drill_mm": 24.5, "weld_boss_od_mm": 34},
+    {"size": "G1",     "tpi": 11, "pitch_mm": 2.309, "major_d_mm": 33.249, "minor_d_mm": 30.291, "tap_drill_mm": 30.7, "weld_boss_od_mm": 42},
+    {"size": "G1-1/4", "tpi": 11, "pitch_mm": 2.309, "major_d_mm": 41.910, "minor_d_mm": 38.952, "tap_drill_mm": 39.5, "weld_boss_od_mm": 52}
+  ]
+}
