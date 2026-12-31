@@ -4,5 +4,5 @@
 真正碰 NX 的代码在 `nxkit.runtime`，由 run_journal 在 NX 进程内 import。
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["__version__"]

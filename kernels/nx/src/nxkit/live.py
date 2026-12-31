@@ -24,11 +24,28 @@ def build_job(selected: list[caps.Cap], workdir: str) -> dict:
 
 
 def run(selected: list[caps.Cap] | None = None, workdir: str | None = None,
-        timeout: float = 900.0) -> dict:
+        timeout: float = 900.0, use_daemon: bool = False) -> dict:
     selected = selected or caps.list_caps()
     wd = _workdir(workdir)
-    job = build_job(selected, wd)
-    raw = session.run(job, timeout=timeout)
+    if use_daemon:
+        from . import daemon as daemon_mod
+
+        t0 = time.time()
+        d = daemon_mod.get_default_daemon(workdir=wd)
+        entries = [{"id": c.id, "action": c.action, "params": dict(c.params)} for c in selected]
+        res = d.request("run_batch", {"workdir": wd, "caps": entries}, timeout=timeout)
+        elapsed = round(time.time() - t0, 3)
+        raw = {
+            "result": res,
+            "seconds": elapsed,
+            "returncode": 0,
+            "timed_out": False,
+            "stdout": "",
+            "stderr": "",
+        }
+    else:
+        job = build_job(selected, wd)
+        raw = session.run(job, timeout=timeout)
     result = raw.get("result") or {"caps": []}
     by_id = {r.get("id"): r for r in result.get("caps", [])}
 

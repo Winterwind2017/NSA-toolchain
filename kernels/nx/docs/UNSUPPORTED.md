@@ -1,41 +1,30 @@
-# 未支持 / 未验证
+# 未支持 / 残余边界与翻案记录
 
-状态说明：`dead` = 试过且不可行；`pending` = 还没做；`external` = 依赖本机之外。
+状态说明：`dead` = 经真机证伪且不可行（已替代或确认边界）；`pending` = 尚未打通；`unlocked` = 历史判死/待办但已在 Phase 1–4 真机翻案打通。
 
-## dead
+## dead（已有替代路径）
 
-| 能力 | 真机证据 |
-|---|---|
-| `cam.setup` | `part.CreateCamSetup(...)` 四种模板名全返回 None；`part.CAMSetup` 抛 1345023；`CAMDataManager` 只有 2 个曲线 builder |
-| `DxfdwgCreator.Commit()`（旧路径） | journal 里**静默空操作**：不设 `SettingsFile` 时死循环；设了之后 `Commit()` 立刻返回但不写任何文件（连翻译器 log 都不产生）。已改用翻译器 CLI（`NXBIN` 下的 `dxfdwg.exe`） | 已替代 |
-
-## pending（按依赖顺序）
-
-| 能力 | 卡在哪（真机证据） | 依赖 |
+| 能力 | 真机证据 | 状态 |
 |---|---|---|
-| `cae.mesh` | `NXOpen.CAE` 绑定 16 MB，起解算耗时长 | 许可证 `simulation`（本机有） |
-| `asm.constraints`（解算） | 已把整套流程走通：`Positioner.BeginAssemblyConstraints()` → `CreateConstraint(True)` → `ConstraintType=Touch` → 两个 `CreateConstraintReference`（成功，返回 `ConstraintReference`）→ `LoadConstraintGeometry` → `EndAssemblyConstraints()`（返回 None）→ `SolvePostponedConstraints()`（返回 None）。但**两面距离在解算前后都是 10.0**、`GetConstraintStatus()` 恒为 0 → 约束没解算 | 需要交互式约束求解器 |
-| `sketch.constant_length` | `CreateConstantLengthConstraint(geom)` 报 `Unable to create sketch geometric constraint`（可能要配表达式/尺寸）。**语义相近但不等于**：`sketch.equal_length` 做的是「两线等长」，constant length 是「单条曲线长度锁定」 | 需要正确签名 |
-| `sketch.constraints`（其余类型） | 重合/水平/竖直/等长/垂直/固定 已通；相切、中点、共线等未逐个验证 | 逐步加 |
-| `drawing.section_view` | `CreateSectionViewBuilder(base_view)` 报 `Invalid object type for this operation`；用 `SectionView.Null` 能构造，但 `ParentView` **不可写**、`Commit()` 报 `Null tag not allowed` | 需要剖切线先建（`SpecifySectionLineBuilder`）且父视图入口不可写 |
+| `DxfdwgCreator.Commit()`（旧路径） | journal 里**静默空操作**：不设 `SettingsFile` 时死循环；设了之后 `Commit()` 立刻返回但不写任何文件。已改用翻译器 CLI（`NXBIN\dxfdwg.exe`） | 已替代（`export.dxf`/`export.dwg` 已通过） |
 
+## pending（残余未打通）
 
-## external
+| 能力 | 卡在哪（真机证据） | 替代方案 |
+|---|---|---|
+| `sketch.slope` | 传统 `CreateSlopeConstraint` 在 journal 下报 `Unable to create sketch geometric constraint.` | 用 `sketch.tangent` 或新求解器关系 |
+| `sketch.constant_angle` | `CreateConstantAngleConstraint` 在 journal 下报 `Unable to create sketch geometric constraint.` | 用角度尺寸驱动 |
+| `sketch.constant_length` | `CreateConstantLengthConstraint(geom)` 报 `Unable to create sketch geometric constraint.` | 用 `sketch.equal_length` 或线性尺寸表达式驱动 |
 
-（暂无。）
+## unlocked（Phase 1–4 真机翻案通过）
 
-
-| `solid.delete_body` | `CreateDeleteBodyBuilder(DeleteBody.Null)` 能构造，但 **`BodyToDelete` 与 `BodyToKeep` 两个 collector 运行时都是 `None`**（喂 `AddRules` 报 `NoneType has no attribute AddRules`）；直接 `CommitFeature()` 报 `Missing target body.`。**部分覆盖**：`solid.delete_face`（删面愈合）/ `solid.trim_body` / `boolean.subtract` 可交付大部分「去掉一块几何」的需求 | 服务对象未初始化 |
-
-
-
-
-| `sketch.point_on_curve` | 约束能建（`CreatePointOnCurveConstraint` + `ConstraintGeometry.PointType=StartVertex` 都接受），但 `Sketch` 没有 `Solve()`，`Deactivate(view, UpdateLevel.Model)` 之后几何**没有移动**（端点仍在 y=10） | 需要正确的求解触发方式 |
-
-| `sketch.slope` / `sketch.constant_angle` / `sketch.constant_length` | 三个 API 都能调，但一律返回 `Unable to create sketch geometric constraint.`（同族的 normal / tangent / parallel 都能建）→ 这几个类型可能在 journal 下不可用 | 需要 UI 上下文或前置条件 |
-
-
-
-
-
-| `sheet_metal.flange` | 三条路都试过：① `SilhouetteFlangeBuilder`（`BaseCurves` 是 Section、`BaseFaces` 是 ScCollector、`ReferenceVector` 可给 Direction）——方向 (0,0,1) 报 `Unable to project base curves to base faces.`，(0,1,0)/(1,0,0) 报 `Unable to create silhouette flange with given reference vector.`；② `part.Features.SheetmetalManager.CreateAdvancedFlangeBuilder(SheetMetal.AdvancedFlange.Null)` 能构造，`Faces`/`Edges`/`Length=20`/`Angle=90` 都设得上，但**任何一个边**都报 `The edges must be tangent continuous.`（试了顶面 4 条边全部如此）；③ `CreateBendFeatureBuilder` 没有可用的哨兵类（`SheetMetal.Bend` 不存在）。根因：Python 绑定里没有「钣金基体/Tab」创建器，普通实体不被识别为钣金件 | 缺基体特征 |
+| 原判死/待办项 | 真机翻案根因与实测配方 | 现能力 ID |
+|---|---|---|
+| `solid.delete_body` | `DeleteBodyBuilder.BodyToDelete` 虽初始化为 `None` 但 setter **可写**，显式创建 `ScCollector` 赋值即可删除实体（L4） | `solid.delete_body` |
+| `sheet_metal.flange` / 钣金 | 必须先走 `SheetmetalManager.CreateTabFeatureBuilder` + `ApplicationContext.NxSheetMetal` 建钣金基体，再调 `CreateAdvancedFlangeBuilder` / `CreateBendFeatureBuilder` / `CreateFlatPatternBuilder` + `CreateExportFlatPatternBuilder` 导出 R2018 DXF | `sheet_metal.tab` `sheet_metal.flange` `sheet_metal.bend` `sheet_metal.flat_pattern` |
+| `cam.setup` / CAM | 必须先调 `session.CreateCamSession()` 初始化 CAM 会话，再调 `part.CreateCamSetup("mill_planar")`；随后可建刀具/毛坯/型腔铣刀路并导出 CLSF，且支持 FBM 自动识别 | `cam.setup` `cam.toolpath_clsf` `cam.fbm_recognize` |
+| `drawing.section_view` | `SectionViewBuilder.ParentView.View.Value = base_view`（非给 `ParentView` 直接赋值）+ `SectionLineSegments.SegmentLocation` 建剖切点即可生成 `SX@2` | `drawing.section_view` |
+| `asm.constraints`（解算） | 必须对基准件加 `Fix` 约束（`SetFixHint(True)`）+ 配合件 `Touch` 约束 + `SolvePostponedConstraints()` + `UpdateManager.DoUpdate(mark)`，实测 `C2.X: 60→50`（status=9） | `asm.constraint_solve` `asm.clearance_check` |
+| `sketch.point_on_curve` | NX 2512 新草图求解器需走 `CreateNewSketchInPlaceBuilder` + `CreateSketchMakeCoincidentBuilder`（`MotionPoints` + `StationaryObject` + `SetCreateConstraints(True)`），实测点 `Y: 10→0` | `sketch.point_on_curve` |
+| `cae.mesh` | 无头 `FileNew("FemNxNastranMetric.fem")` + `NewFemCreationOptions()` + `FinalizeCreation(opts)` + `PolygonGeometryMgr.FindPolygonBodyFromSolidBody` + `CreateMesh3dTetBuilder`（实测 1.0s 生成 448 个四面体单元） | `cae.fem_mesh` |
+| SIM 机床通道绑定 | 根治 `KinematicChannelConfigurationBuilder.Commit()` 冲空通道缺陷：`ExportModel` → 注入 `Kim Model.Channels` JSON → `DeleteModel` + `ImportModel` + 重绑几何，L4 重开 6 轴全保 | `sim.machine_channel_persist` |

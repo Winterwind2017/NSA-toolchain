@@ -46,13 +46,14 @@ ACAD: tuple = (
     "doc.new", "doc.close",
 )
 
-# ── nx：146 条能力里挑 58 条（建模主链路 + 量测 + 出图 + 导出）─────────
+# ── nx：171 条能力里挑 80 条（建模主链路 + 钣金 + CAM/FBM + CAE + SIM + 出图 + 导出）─
 NX: tuple = (
     # 零件 / 基准 4
     "part.new", "datum.plane", "datum.axis", "part.inch",
-    # 实体 8
+    # 实体 9
     "block.create", "block.two_bodies", "cylinder.create", "solid.cone",
     "solid.sphere", "solid.move_body", "solid.delete_face", "solid.trim_body",
+    "solid.delete_body",
     # 布尔 6
     "boolean.union", "boolean.subtract", "boolean.intersect",
     "boolean.two_tools", "boolean.unite_three", "boolean.subtract_retain",
@@ -60,24 +61,37 @@ NX: tuple = (
     "extrude.rect", "extrude.ring", "feature.hole", "feature.rib",
     "feature.chamfer", "feature.edge_blend", "feature.pattern_linear",
     "feature.text", "feature.sweep_guide",
-    # 草图 6
+    # 草图 7
     "sketch.rect", "sketch.extrude", "sketch.circle_extrude",
     "sketch.constraint", "sketch.horizontal", "sketch.dimension",
-    # 量测 5
+    "sketch.point_on_curve",
+    # 钣金 4（Phase 1 解锁）
+    "sheet_metal.tab", "sheet_metal.flange", "sheet_metal.bend",
+    "sheet_metal.flat_pattern",
+    # 结构焊接 1（Phase 3 新增）
+    "structure.weld_frame",
+    # 量测 / 体检 / PMI 8
     "measure.mass", "measure.distance", "measure.faces_two",
     "measure.face_area", "measure.perimeter",
+    "validate.checkmate", "pmi.note", "inspect.preview_image",
     # 检查 5
     "body.topo", "inspect.body_state", "inspect.face_types",
     "inspect.edge_count", "inspect.body_type",
-    # 装配 5
+    # 装配 7（含真实求解与干涉）
     "asm.two_components", "asm.three_components", "asm.add_component",
     "asm.component_names", "asm.constraint_refs",
-    # 制图 4
+    "asm.constraint_solve", "asm.clearance_check",
+    # 制图 10（含剖视/局放/注释/球标/GD&T/BOM）
     "drawing.base_view", "drawing.projected_view", "drawing.sheet_a4",
-    "drawing.dimension",
-    # 导出 8
-    "export.step", "export.step_ap214", "export.iges", "export.dxf",
-    "export.dwg", "export.stl", "export.parasolid", "export.acis",
+    "drawing.dimension", "drawing.section_view", "drawing.detail_view",
+    "drawing.note", "drawing.balloon", "drawing.gdt_fcf", "drawing.parts_list",
+    # 导出 10（含原生矢量 PDF + STEP AP242）
+    "export.step", "export.step_ap214", "export.step_ap242", "export.iges",
+    "export.dxf", "export.dwg", "export.stl", "export.parasolid",
+    "export.acis", "export.pdf",
+    # CAM / CAE / SIM 5（Phase 1 & Phase 4 解锁）
+    "cam.setup", "cam.toolpath_clsf", "cam.fbm_recognize",
+    "cae.fem_mesh", "sim.machine_channel_persist",
     # 文件 1
     "file.save_copy",
 )

@@ -72,58 +72,61 @@ nxkit run --only solid            # 真机跑一族
 nxkit status                       # 环境（不启动 NX）
 nxkit list                         # 能力清单
 nxkit cap block.create             # 一条：建 → 读回 → 存盘重开 → 判据
-nxkit run --only boolean           # 一族
-nxkit run                          # 全部，一次 NX 会话（约 15 s）
+nxkit run --only sheet_metal,cam   # 一族（经典 run_journal 批处理）
+nxkit run --daemon --only solid    # 经无头常驻 daemon 极速执行（省去每次 12s 冷启动）
+nxkit daemon start                 # 启动无头常驻 NX daemon（仅管自身 PID，绝不碰用户 ugraf.exe）
+nxkit daemon graph --spec-file f.json  # 一次原子执行声明式 Feature Graph（失败自动 UndoMark 回滚）
+nxkit uf uf_clone_assembly --params '{"source_assembly":"...","output_dir":"...","prefix":"REV2_"}'
+nxkit cli ug_inspect --params '{"part_path":"..."}'  # 44ms 免启动 NX 查 .prt 元数据
 ```
 
 `nxkit run` 的判据分四级：L1 计数、L2 属性、L3 几何、L4 存盘重开；
-任何一级读不到就失败，不会猜。
+任何一级读不到就失败，不会猜。高频交互式建模与多步参数化修改优先使用
+`nx_daemon_start` + `nx_feature_graph` + `nx_daemon_session`（带确定性稳定拓扑 ID 与原子回滚）。
 
 ## 能力索引
 
 <!-- gen:capabilities:BEGIN -->
 本表由 `tools/sync_capabilities.py` 从 nxkit 生成的 `capabilities.json` 渲染，**不要手改**（`tests/test_skill.py` 会校验）。
 
-共 **146** 条 verified 能力（内核 `nxkit 0.1.0`，commit `6e28647`，引擎 NX 2512）。完整状态：`nxkit list`；单条跑：`nxkit cap <id>`。
+共 **171** 条 verified 能力（内核 `nxkit 0.2.0`，commit `ee5b0d7`，引擎 NX 2512）。完整状态：`nxkit list`；单条跑：`nxkit cap <id>`。
 
 | 能力族 | 能力（级别） |
 |---|---|
-| **特征（拉伸）**（34） | `extrude.rect`（L1–L4） `extrude.ring`（L1–L3） `feature.boss`（L1–L3） `feature.chamfer`（L1–L3） `feature.chamfer_angle`（L1–L3） `feature.chamfer_edge`（L1–L3） `feature.chamfer_multi`（L1–L3） `feature.cross_hole`（L1–L3） `feature.edge_blend`（L1–L3） `feature.edge_blend_all`（L1–L3） `feature.extrude_taper`（L1–L3） `feature.hole`（L1–L3） `feature.hole_array`（L1–L3） `feature.hole_blind`（L1–L3） `feature.hole_csk`（L1–L3） `feature.hole_cyl`（L1–L3） `feature.mirror`（L1–L3） `feature.offset_face`（L1–L3） `feature.pattern_circular`（L1–L3） `feature.pattern_grid`（L1–L3） `feature.pattern_linear`（L1–L3） `feature.pocket`（L1–L3） `feature.pocket_blind`（L1–L3） `feature.revolve`（L1–L3） `feature.rib`（L1–L3） `feature.shell`（L1–L3） `feature.shell_volume`（L1–L3） `feature.spring`（L1–L3） `feature.stack_blocks`（L1–L3） `feature.sweep`（L1–L3） `feature.sweep_guide`（L1–L3） `feature.text`（L1–L2） `feature.thicken`（L1–L3） `feature.tube`（L1–L3） |
-| **sketch**（18） | `sketch.circle_extrude`（L1–L3） `sketch.collinear`（L1–L2） `sketch.concentric`（L1–L2） `sketch.constraint`（L1–L2） `sketch.dimension`（L1–L2） `sketch.equal_length`（L1–L2） `sketch.equal_radius`（L1–L2） `sketch.extrude`（L1–L3） `sketch.fixed`（L1–L2） `sketch.horizontal`（L1–L2） `sketch.linear_dim`（L1–L2） `sketch.midpoint`（L1–L2） `sketch.normal`（L1–L2） `sketch.parallel`（L1–L2） `sketch.perpendicular`（L1–L2） `sketch.rect`（L1–L2） `sketch.tangent`（L1–L2） `sketch.vertical`（L1–L2） |
-| **制图**（14） | `drawing.base_view`（L1–L3） `drawing.dimension`（L1–L2） `drawing.projected_view`（L1–L2） `drawing.second_sheet`（L1–L2） `drawing.sheet`（L1–L2） `drawing.sheet_a0`（L1–L2） `drawing.sheet_a1`（L1–L2） `drawing.sheet_a2`（L1–L2） `drawing.sheet_a4`（L1–L2） `drawing.sheet_ansi_a`（L1–L2） `drawing.sheet_ansi_b`（L1–L2） `drawing.sheet_ansi_c`（L1–L2） `drawing.view_isometric`（L1–L2） `drawing.view_scale`（L1–L2） |
+| **特征**（34） | `extrude.rect`（L1–L4） `extrude.ring`（L1–L3） `feature.boss`（L1–L3） `feature.chamfer`（L1–L3） `feature.chamfer_angle`（L1–L3） `feature.chamfer_edge`（L1–L3） `feature.chamfer_multi`（L1–L3） `feature.cross_hole`（L1–L3） `feature.edge_blend`（L1–L3） `feature.edge_blend_all`（L1–L3） `feature.extrude_taper`（L1–L3） `feature.hole`（L1–L3） `feature.hole_array`（L1–L3） `feature.hole_blind`（L1–L3） `feature.hole_csk`（L1–L3） `feature.hole_cyl`（L1–L3） `feature.mirror`（L1–L3） `feature.offset_face`（L1–L3） `feature.pattern_circular`（L1–L3） `feature.pattern_grid`（L1–L3） `feature.pattern_linear`（L1–L3） `feature.pocket`（L1–L3） `feature.pocket_blind`（L1–L3） `feature.revolve`（L1–L3） `feature.rib`（L1–L3） `feature.shell`（L1–L3） `feature.shell_volume`（L1–L3） `feature.spring`（L1–L3） `feature.stack_blocks`（L1–L3） `feature.sweep`（L1–L3） `feature.sweep_guide`（L1–L3） `feature.text`（L1–L2） `feature.thicken`（L1–L3） `feature.tube`（L1–L3） |
+| **制图**（20） | `drawing.balloon`（L1–L2） `drawing.base_view`（L1–L3） `drawing.detail_view`（L1–L2） `drawing.dimension`（L1–L2） `drawing.gdt_fcf`（L1–L2） `drawing.note`（L1–L2） `drawing.parts_list`（L1–L2） `drawing.projected_view`（L1–L2） `drawing.second_sheet`（L1–L2） `drawing.section_view`（L1–L2） `drawing.sheet`（L1–L2） `drawing.sheet_a0`（L1–L2） `drawing.sheet_a1`（L1–L2） `drawing.sheet_a2`（L1–L2） `drawing.sheet_a4`（L1–L2） `drawing.sheet_ansi_a`（L1–L2） `drawing.sheet_ansi_b`（L1–L2） `drawing.sheet_ansi_c`（L1–L2） `drawing.view_isometric`（L1–L2） `drawing.view_scale`（L1–L2） |
+| **草图**（19） | `sketch.circle_extrude`（L1–L3） `sketch.collinear`（L1–L2） `sketch.concentric`（L1–L2） `sketch.constraint`（L1–L2） `sketch.dimension`（L1–L2） `sketch.equal_length`（L1–L2） `sketch.equal_radius`（L1–L2） `sketch.extrude`（L1–L3） `sketch.fixed`（L1–L2） `sketch.horizontal`（L1–L2） `sketch.linear_dim`（L1–L2） `sketch.midpoint`（L1–L2） `sketch.normal`（L1–L2） `sketch.parallel`（L1–L2） `sketch.perpendicular`（L1–L2） `sketch.point_on_curve`（L1–L2） `sketch.rect`（L1–L2） `sketch.tangent`（L1–L2） `sketch.vertical`（L1–L2） |
+| **实体**（12） | `block.create`（L1–L4） `block.two_bodies`（L1–L4） `cylinder.create`（L1–L4） `solid.cone`（L1–L3） `solid.cone_frustum`（L1–L3） `solid.delete_body`（L1–L4） `solid.delete_face`（L1–L2） `solid.move_body`（L1–L3） `solid.scale`（L1–L3） `solid.sphere`（L1–L3） `solid.split_body`（L1–L3） `solid.trim_body`（L1–L2） |
 | **曲线**（11） | `curve.arc`（L1–L3） `curve.bridge`（L1–L2） `curve.combined_projection`（L1–L2） `curve.ellipse`（L1–L3） `curve.helix`（L1–L2） `curve.hyperbola`（L1–L3） `curve.intersection`（L1–L2） `curve.line`（L1–L3） `curve.offset`（L1–L2） `curve.parabola`（L1–L3） `curve.project`（L1–L2） |
-| **实体**（11） | `block.create`（L1–L4） `block.two_bodies`（L1–L4） `cylinder.create`（L1–L4） `solid.cone`（L1–L3） `solid.cone_frustum`（L1–L3） `solid.delete_face`（L1–L2） `solid.move_body`（L1–L3） `solid.scale`（L1–L3） `solid.sphere`（L1–L3） `solid.split_body`（L1–L3） `solid.trim_body`（L1–L2） |
+| **导出**（11） | `export.acis`（L1–L2） `export.dwg`（L1–L3） `export.dxf`（L1–L3） `export.iges`（L1–L3） `export.parasolid`（L1–L2） `export.pdf`（L1–L3） `export.step`（L1–L3） `export.step_ap203`（L1–L2） `export.step_ap214`（L1–L2） `export.step_ap242`（L1–L3） `export.stl`（L1–L2） |
+| **装配**（10） | `asm.add_component`（L1–L2） `asm.clearance_check`（L1–L3） `asm.component_names`（L1–L2） `asm.constraint_refs`（L1–L2） `asm.constraint_solve`（L1–L3） `asm.five_components`（L1–L2） `asm.four_components`（L1–L2） `asm.nested`（L1–L2） `asm.three_components`（L1–L2） `asm.two_components`（L1–L4） |
 | **属性**（10） | `attr.count`（L2） `attr.delete`（L2） `attr.double`（L2） `attr.int`（L2） `attr.logical`（L2） `attr.on_body`（L2） `attr.on_face`（L2） `attr.on_feature`（L2） `attr.string`（L2–L4） `attr.update`（L2） |
-| **导出**（9） | `export.acis`（L1–L2） `export.dwg`（L1–L3） `export.dxf`（L1–L3） `export.iges`（L1–L3） `export.parasolid`（L1–L2） `export.step`（L1–L3） `export.step_ap203`（L1–L2） `export.step_ap214`（L1–L2） `export.stl`（L1–L2） |
-| **装配**（8） | `asm.add_component`（L1–L2） `asm.component_names`（L1–L2） `asm.constraint_refs`（L1–L2） `asm.five_components`（L1–L2） `asm.four_components`（L1–L2） `asm.nested`（L1–L2） `asm.three_components`（L1–L2） `asm.two_components`（L1–L4） |
 | **布尔**（7） | `boolean.intersect`（L1–L4） `boolean.intersect_two`（L1–L3） `boolean.subtract`（L1–L4） `boolean.subtract_retain`（L1–L3） `boolean.two_tools`（L1–L3） `boolean.union`（L1–L4） `boolean.unite_three`（L1–L4） |
-| **拓扑检查**（6） | `body.topo`（L1–L3） `inspect.body_state`（L1–L2） `inspect.body_type`（L1–L2） `inspect.edge_count`（L1–L2） `inspect.face_area_list`（L1–L2） `inspect.face_types`（L1–L2） |
+| **拓扑与预览**（7） | `body.topo`（L1–L3） `inspect.body_state`（L1–L2） `inspect.body_type`（L1–L2） `inspect.edge_count`（L1–L2） `inspect.face_area_list`（L1–L2） `inspect.face_types`（L1–L2） `inspect.preview_image`（L1–L3） |
 | **测量**（6） | `measure.distance`（L2–L3） `measure.face_area`（L3） `measure.face_single`（L3） `measure.faces_two`（L2–L3） `measure.mass`（L3） `measure.perimeter`（L1–L2） |
-| **surface**（6） | `surface.bounded_plane`（L1–L2） `surface.midsurface`（L1–L2） `surface.offset`（L1–L2） `surface.ruled`（L1–L2） `surface.sew`（L1–L2） `surface.through_curves`（L1–L2） |
+| **曲面**（6） | `surface.bounded_plane`（L1–L2） `surface.midsurface`（L1–L2） `surface.offset`（L1–L2） `surface.ruled`（L1–L2） `surface.sew`（L1–L2） `surface.through_curves`（L1–L2） |
 | **部件**（4） | `datum.axis`（L1–L2） `datum.plane`（L1–L2） `part.inch`（L1–L3） `part.new`（L1） |
+| **钣金**（4） | `sheet_metal.bend`（L1–L4） `sheet_metal.flange`（L1–L4） `sheet_metal.flat_pattern`（L1–L3） `sheet_metal.tab`（L1–L4） |
+| **CAM 加工与 FBM**（3） | `cam.fbm_recognize`（L1–L2） `cam.setup`（L1–L2） `cam.toolpath_clsf`（L1–L3） |
 | **文件**（2） | `file.roundtrip`（L4） `file.save_copy`（L1–L4） |
+| **CAE 有限元网格**（1） | `cae.fem_mesh`（L1–L3） |
+| **3D PMI / MBD**（1） | `pmi.note`（L1–L2） |
+| **机床运动学 SIM**（1） | `sim.machine_channel_persist`（L1–L4） |
+| **结构焊接**（1） | `structure.weld_frame`（L1–L4） |
+| **Check-Mate 体检**（1） | `validate.checkmate`（L1–L2） |
 <!-- gen:capabilities:END -->
 
-## 还没打通（别重复试）
+## 还没打通（残余边界，别重复试）
 
 <!-- allow:pending:BEGIN -->
-| 能力 | 卡在哪 |
-|---|---|
-| `feature.hole` | `HolePackageBuilder` 需要点位/面，未打通 |
-| `drawing.dimension` | 线性尺寸 builder 的关联能设，`Commit()` 报 `Unable to create a dimension from the selected objects and annotation plane`；`Origin` 只读 |
-| `measure.distance` | `MeasureDistance` 没有 `.Distance`，`Information()` 返回 `None` |
-| `cam.setup` | **dead**：四种模板名全返回 None、`CAMSetup` 抛 1345023、`CAMDataManager` 只有 2 个曲线 builder |
-| `cae.mesh` | `NXOpen.CAE` 绑定大、解算慢，未开始 |
-| `asm.constraints` | 走到 ComponentPositioner，但 ConstraintCollection.CreateConstraint 不存在 |
-| `feature.rib` | `part.Features` 上没有 `CreateRibBuilder` |
-| `feature.sweep` | `CommitFeature` 报 `Unable to approximate guide string` |
-| `feature.chamfer_angle` | `ChamferBuilder.Option`/`AngleExp` 赋值无效 |
-| `sketch.constraints`（其余类型） | 重合已通，水平/竖直/相切/尺寸未逐个验证 |
-| `export.dxf` | `DxfdwgCreator` 需要图纸上下文 |
-| `export.parasolid` | 四种方式全报 `no valid export objects` |
-| `feature.thicken` | 出 2 个片体或厚度变 3300 mm，语义不对 |
-| `drawing.projected_view` | ParentViewBuilder.View 不可写 |
+| 能力 | 卡在哪 | 替代方案 |
+|---|---|---|
+| `sketch.slope` | 传统 `CreateSlopeConstraint` 在 journal 下报 `Unable to create sketch geometric constraint` | 用 `sketch.tangent` 或新求解器关系 |
+| `sketch.constant_angle` | `CreateConstantAngleConstraint` 在 journal 下报 `Unable to create sketch geometric constraint` | 用角度尺寸表达式驱动 |
+| `sketch.constant_length` | `CreateConstantLengthConstraint` 报 `Unable to create sketch geometric constraint` | 用 `sketch.equal_length` 或线性尺寸驱动 |
 <!-- allow:pending:END -->
+
+> 注：历史判死/待办的 `solid.delete_body`、`sheet_metal.*`（Tab/折边/折弯/展平 DXF）、`cam.setup`/`cam.toolpath_clsf`/`cam.fbm_recognize`、`drawing.section_view`/`detail_view`/`gdt_fcf`/`parts_list`/`export.pdf`、`asm.constraint_solve`/`clearance_check`、`sketch.point_on_curve`、`cae.fem_mesh` 与 `sim.machine_channel_persist` 均已在 Phase 1–4 真机翻案打通。
 
 逐条证据见内核仓库
 [`docs/PITFALLS.md`](https://github.com/Winterwind2017/nxkit/blob/main/docs/PITFALLS.md)

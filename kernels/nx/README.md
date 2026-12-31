@@ -41,7 +41,7 @@ nxkit run                           # 全部，一次 NX 会话
 `nxkit run` 输出：
 
 ```
-146/146 通过  (会话 47.9s, 退出码 1)
+171/171 通过  (会话 47.9s, 退出码 1)
   PASS block.create           0.19s
   PASS boolean.subtract       0.05s
   ...
@@ -129,7 +129,7 @@ Python 侧可调用的签名。**限制**：NXOpen 只能在 NX 进程内导入�
 判据只比 **NX 里读回来的读数**（`MeasureManager` / `GetBodies` / 属性），
 不看返回值、不看异常。
 
-## 能力（146 条，全部真机通过）
+## 能力（171 条，全部真机通过）
 
 | 族 | 能力 |
 |---|---|

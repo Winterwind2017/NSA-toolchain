@@ -60,7 +60,8 @@ def _selected(args) -> list:
 
 
 def cmd_run(args) -> int:
-    res = live.run(_selected(args), workdir=args.workdir, timeout=args.timeout)
+    res = live.run(_selected(args), workdir=args.workdir, timeout=args.timeout,
+                   use_daemon=bool(getattr(args, "daemon", False)))
     print(live.summarize(res))
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -69,12 +70,57 @@ def cmd_run(args) -> int:
 
 def cmd_cap(args) -> int:
     cap = caps.get(args.id)
-    res = live.run([cap], workdir=args.workdir, timeout=args.timeout)
+    res = live.run([cap], workdir=args.workdir, timeout=args.timeout,
+                   use_daemon=bool(getattr(args, "daemon", False)))
     print(live.summarize(res))
     rec = res["records"][0]
     print(json.dumps({"reads": rec.get("reads"), "checks": rec["checks"]},
                      ensure_ascii=False, indent=2) if args.verbose else "")
     return 0 if rec["ok"] else 2
+
+
+def cmd_daemon(args) -> int:
+    from . import daemon as daemon_mod
+
+    d = daemon_mod.NXDaemon(
+        workdir=getattr(args, "workdir", None),
+        state_dir=getattr(args, "state_dir", None),
+    )
+    act = args.action
+    if act == "start":
+        out = d.start(startup_timeout=float(args.timeout))
+    elif act == "status":
+        out = d.status()
+    elif act == "stop":
+        out = d.stop()
+    elif act == "call":
+        params = json.loads(args.params) if args.params else {}
+        out = d.request(args.method, params, timeout=float(args.timeout))
+    elif act == "graph":
+        spec = json.loads(open(args.spec_file, encoding="utf-8").read())
+        out = d.request("feature_graph", {"spec": spec, "atomic": True}, timeout=float(args.timeout))
+    else:
+        raise SystemExit("未知 daemon 子命令：%s" % act)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_uf(args) -> int:
+    from . import dotnet_uf
+
+    params = json.loads(args.params) if args.params else {}
+    out = dotnet_uf.run_uf(args.op, params, timeout=float(args.timeout))
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0 if out.get("ok") else 2
+
+
+def cmd_cli_tool(args) -> int:
+    from . import cli_tools
+
+    params = json.loads(args.params) if args.params else {}
+    out = cli_tools.run_tool(args.tool, params)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0 if out.get("ok") else 2
 
 
 def cmd_selftest(args) -> int:
@@ -163,6 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--workdir", default=None)
     s.add_argument("--timeout", type=float, default=300.0)
     s.add_argument("--verbose", action="store_true")
+    s.add_argument("--daemon", action="store_true", help="通过常驻无头 daemon 极速执行")
     s.set_defaults(func=cmd_cap)
 
     s = sub.add_parser("run", help="跑一组能力（默认全部，一次会话）")
@@ -170,7 +217,29 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--workdir", default=None)
     s.add_argument("--timeout", type=float, default=300.0)
     s.add_argument("--json", action="store_true")
+    s.add_argument("--daemon", action="store_true", help="通过常驻无头 daemon 极速执行")
     s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("daemon", help="管理无头常驻 NX daemon（start/status/stop/call/graph）")
+    s.add_argument("action", choices=["start", "status", "stop", "call", "graph"])
+    s.add_argument("--method", default="ping", help="daemon call 的 RPC 方法名")
+    s.add_argument("--params", default="{}", help="JSON 参数字符串")
+    s.add_argument("--spec-file", default=None, help="daemon graph 的 Feature Graph JSON 路径")
+    s.add_argument("--workdir", default=None)
+    s.add_argument("--state-dir", default=None)
+    s.add_argument("--timeout", type=float, default=300.0)
+    s.set_defaults(func=cmd_daemon)
+
+    s = sub.add_parser("uf", help="经 .NET run_dotnet_nxopen 调经典 C UFUN API（ping/uf_modl_block/uf_clone_assembly/uf_part_inspect）")
+    s.add_argument("op")
+    s.add_argument("--params", default="{}")
+    s.add_argument("--timeout", type=float, default=180.0)
+    s.set_defaults(func=cmd_uf)
+
+    s = sub.add_parser("cli", help="原生 NX CLI 快速工具（available/ug_inspect/ug_check_part/step242/ug_clearance）")
+    s.add_argument("tool")
+    s.add_argument("--params", default="{}")
+    s.set_defaults(func=cmd_cli_tool)
 
     s = sub.add_parser("licenses", help="读 .dat，检查能力所需许可")
     s.add_argument("--dat", default=None, help="SPLM .dat 路径")

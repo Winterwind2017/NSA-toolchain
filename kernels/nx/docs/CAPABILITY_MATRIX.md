@@ -1,39 +1,76 @@
 # 能力矩阵（自动生成，勿手改）
 
-总计 **146** 条，全部真机通过；其中 **54** 条带 L4（存盘 → 重开 → 复测）。
+总计 **171** 条，全部真机通过；其中 **60** 条带 L4（存盘 → 重开 → 复测）。
 
 ## 按族
 
 | family | 能力数 | 其中 L4 | 需要许可 |
 |---|---:|---:|---|
 | feature | 34 | 29 | solid_modeling |
-| sketch | 18 | 2 | solid_modeling |
-| drawing | 14 | 0 | drafting |
+| drawing | 20 | 0 | drafting |
+| sketch | 19 | 2 | solid_modeling |
+| solid | 12 | 9 | solid_modeling |
 | curve | 11 | 0 | solid_modeling |
-| solid | 11 | 8 | solid_modeling |
+| export | 11 | 0 | gateway |
+| assembly | 10 | 1 | assemblies |
 | attr | 10 | 2 | gateway |
-| export | 9 | 0 | gateway |
-| assembly | 8 | 1 | assemblies |
 | boolean | 7 | 7 | solid_modeling |
-| inspect | 6 | 0 | gateway |
+| inspect | 7 | 0 | gateway |
 | measure | 6 | 2 | gateway |
 | surface | 6 | 1 | solid_modeling |
 | part | 4 | 1 | gateway |
+| sheet_metal | 4 | 3 | nx_sheet_metal |
+| cam | 3 | 0 | cam_base |
 | file | 2 | 1 | gateway |
+| cae | 1 | 0 | nx_masterfem |
+| pmi | 1 | 0 | gateway |
+| sim | 1 | 1 | nx_isv_mtb |
+| structure | 1 | 1 | solid_modeling |
+| validate | 1 | 0 | checkmate |
 
 ## 按许可档位
 
 | license | 能力数 |
 |---|---:|
-| assemblies | 8 |
-| drafting | 14 |
-| gateway | 37 |
-| solid_modeling | 87 |
+| assemblies | 10 |
+| cam_base | 3 |
+| checkmate | 1 |
+| drafting | 20 |
+| gateway | 41 |
+| nx_isv_mtb | 1 |
+| nx_masterfem | 1 |
+| nx_sheet_metal | 4 |
+| solid_modeling | 90 |
 
 ## 全部能力
 
 | id | 族 | 层级 | L4 | 许可 |
 |---|---|---|---|---|
+| `solid.delete_body` | solid | L1–L4 | 是 | solid_modeling |
+| `sheet_metal.tab` | sheet_metal | L1–L4 | 是 | nx_sheet_metal |
+| `sheet_metal.flange` | sheet_metal | L1–L4 | 是 | nx_sheet_metal |
+| `sheet_metal.bend` | sheet_metal | L1–L4 | 是 | nx_sheet_metal |
+| `sheet_metal.flat_pattern` | sheet_metal | L1–L3 | — | nx_sheet_metal |
+| `cam.setup` | cam | L1–L2 | — | cam_base |
+| `cam.toolpath_clsf` | cam | L1–L3 | — | cam_base |
+| `drawing.section_view` | drawing | L1–L2 | — | drafting |
+| `asm.constraint_solve` | assembly | L1–L3 | — | assemblies |
+| `sketch.point_on_curve` | sketch | L1–L2 | — | solid_modeling |
+| `drawing.detail_view` | drawing | L1–L2 | — | drafting |
+| `drawing.note` | drawing | L1–L2 | — | drafting |
+| `drawing.balloon` | drawing | L1–L2 | — | drafting |
+| `drawing.gdt_fcf` | drawing | L1–L2 | — | drafting |
+| `drawing.parts_list` | drawing | L1–L2 | — | drafting |
+| `export.pdf` | export | L1–L3 | — | gateway |
+| `asm.clearance_check` | assembly | L1–L3 | — | assemblies |
+| `validate.checkmate` | validate | L1–L2 | — | checkmate |
+| `pmi.note` | pmi | L1–L2 | — | gateway |
+| `export.step_ap242` | export | L1–L3 | — | gateway |
+| `inspect.preview_image` | inspect | L1–L3 | — | gateway |
+| `structure.weld_frame` | structure | L1–L4 | 是 | solid_modeling |
+| `cam.fbm_recognize` | cam | L1–L2 | — | cam_base |
+| `cae.fem_mesh` | cae | L1–L3 | — | nx_masterfem |
+| `sim.machine_channel_persist` | sim | L1–L4 | 是 | nx_isv_mtb |
 | `solid.move_body` | solid | L1–L3 | — | solid_modeling |
 | `feature.text` | feature | L1–L2 | — | solid_modeling |
 | `curve.bridge` | curve | L1–L2 | — | solid_modeling |

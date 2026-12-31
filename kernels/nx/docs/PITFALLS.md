@@ -309,3 +309,40 @@ m.DistanceValue.SetFormula("100")
 
 `ModlMotionDelta` 的成员是 `ReferenceWcsWorkPart` 之类（参考坐标系），不是 XYZ 分量。
 判据必须读重心/体积，不能只看 Commit 是否报错。
+
+## 二十九、STEP 导出不设 `SettingsFile` + `LayerMask` + `ObjectTypes.Solids` 会静默吐 2.2 KB 空壳文件（高危红队漏洞）
+
+只写 `creator.OutputFile = path; creator.Commit()` 时，NX 不报错且会写出一个包含 `ISO-10303-21;` 与 `FILE_SCHEMA` 的 **2.2 KB 合法头文件**，但 `DATA;` 段只有 `SHAPE_REPRESENTATION('...-none', ...)`，**零个 `MANIFOLD_SOLID_BREP`、零个 `ADVANCED_FACE`**！如果判据只看 `ISO-10303-21` 和 `> 1000 bytes`，就会误判通过。
+
+**正确写法**：必须先 `SaveAs` 存盘，再设 `ExportFrom = ExistingPart`、`InputFile = src_prt`、`ExportDestination = NativeFileSystem`、`LayerMask = "1-256"`、`SettingsFile = <NX>\STEP214UG\ugstep214.def`（**注意**：`ugstep*.def` 是导出配置，`step*ug.def` 是导入配置——混用会导致 AP214 直接报 `Invalid STEP file name`！AP242 导出用 `TRANSLATORS\step242\ugstep242.def`）、`ObjectTypes.Solids = True`、`ProcessHoldFlag = True`；若路径含中文或空格须经纯 ASCII 临时目录中转；判据强制校验 `"MANIFOLD_SOLID_BREP" in text and "ADVANCED_FACE" in text`。
+
+## 三十、NX 2512 `KinematicChannelConfigurationBuilder.Commit()` 冲空通道原生缺陷与 JSON 注入根治
+
+即使在官方原厂 5 轴机床 `sim06_mill_5ax.prt` 上，调用 `ccb = kc.CreateChannelConfigurationBuilder()` 读到的 `ccb.KinematicChannels.Length == 0`，直接 `ccb.Commit()` 反而会把原有机床的 `["Main"]` 通道冲成空列表 `[]`！
+
+**根治配方（实测 L4 存盘重开 6 轴 `X/Y/Z/S/B/C` 全为 True）**：
+`kc.ExportModel(tmp_dir)` 导出标准明文 JSON → 向 `data["Kim Model"]["Channels"]` 写入标准 `Referenced Spindles / Assigned Axes / Main Spindle / X/Y/Z Axis` → `kc.DeleteModel()` + `kc.ImportModel(patched_json)` → 按原组件表调用 `CreateComponentBuilder(parent, comp).SetGeometries(...)` 重绑几何。
+
+## 三十一、NX 2512 新草图求解器点在线上必须用 `SketchMakeCoincidentBuilder`
+
+旧 `CreatePointOnCurveConstraint` 与 `SketchConstraintBuilder` 在无头 journal 下只挂约束不触发几何求解（点坐标纹丝不动）。新求解器需用 `CreateNewSketchInPlaceBuilder(None)` + `CreateSketchMakeCoincidentBuilder()`，设 `MotionPoints.Add(pt)`、`StationaryObject.Value = line`、`SetCreateConstraints(True)`、`Commit()`，实测 `Y: 10.0 → 0.0` 且基准线不动。
+
+## 三十二、`.NET` `UFModl.AskMassProps3d(..., units=4)` 返回的是**米 / 千克**，不是毫米
+
+在 `NXOpen.UF.UFModl.AskMassProps3d` 中 `units=4` 对应 `kg & m`（不是 mm）：80×40×25 mm 方块返回 `area=0.0124 m²`、`volume=0.00008 m³`、`centroid=[0.04, 0.02, 0.0125] m`。封装层必须统一换算 `area*1e6 / vol*1e9 / centroid*1e3`，并用几何重心交叉核验。
+
+## 三十三、CAE 无头自动网格的三处版本签名坑
+
+1. `FemPart.FinalizeCreation` 在 NX 2512 改为单参数 `FinalizeCreation(fem.NewFemCreationOptions())`，用完调用 `Dispose()`（不是 `FreeResource()`）；
+2. 多边形体不是 `PolygonGeometryMgr.PolygonBodies`，而是 `fem.PolygonGeometryMgr.FindPolygonBodyFromSolidBody(cad_body)`；
+3. 单元/节点数从 `fem.BaseFEModel.FeelementLabelMap.NumElements` / `FenodeLabelMap.NumNodes` 读回。
+
+## 三十四、函数内延迟 `import NXOpen.<submod>` 会把 `NXOpen` 遮蔽成局部变量
+
+在 Python 中，若函数底部某个分支写了 `import NXOpen.Features.SheetMetal`，编译期会把 `NXOpen` 标记为整个函数的局部变量，导致函数前半段 `NXOpen.Session.GetSession()` 抛 `UnboundLocalError`。动态加载子模块必须使用 `importlib.import_module("NXOpen.Features.SheetMetal")`。
+
+## 三十五、原生 CLI 工具必须显式 `stdin=DEVNULL` 且注意真实参数名
+
+- `massprop.exe -h` 等工具无 stdin 闭环时会永久挂死，所有子进程必须显式 `stdin=subprocess.DEVNULL`；
+- `ug_check_part.exe` 指定检查器用 `-checker %mqc_check_tiny_objects`（双参数，不是 `-t=...`）；
+- `run_dotnet_nxopen.exe` 要求 `.NET` 程序集带入口点（`csc.exe /target:exe /platform:x64`，不能 `/target:library`）。

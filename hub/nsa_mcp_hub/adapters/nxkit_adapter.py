@@ -23,9 +23,10 @@ SRC = paths.src_dir("nx")
 def _import():
     if SRC not in sys.path:
         sys.path.insert(0, SRC)
-    from nxkit import caps as caps_mod          # noqa: F401
-    from nxkit import judges, live, session    # noqa: F401
-    return caps_mod, judges, live, session
+    from nxkit import caps as caps_mod                      # noqa: F401
+    from nxkit import cli_tools, daemon, dotnet_uf          # noqa: F401
+    from nxkit import judges, live, session                 # noqa: F401
+    return caps_mod, judges, live, session, daemon, dotnet_uf, cli_tools
 
 
 def _cap_row(cap) -> dict:
@@ -42,7 +43,7 @@ def _cap_row(cap) -> dict:
 
 
 def build_kit() -> Kit:
-    caps_mod, judges, live, session = _import()
+    caps_mod, judges, live, session, daemon_mod, dotnet_uf, cli_tools = _import()
     kit = Kit(
         key=KIT_KEY,
         name=KIT_NAME,
@@ -89,7 +90,8 @@ def build_kit() -> Kit:
                              errors=[str(exc)])
 
         timeout = float(args.get("timeout_s") or 900.0)
-        result = live.run(selected, workdir=args.get("workdir"), timeout=timeout)
+        use_daemon = bool(args.get("use_daemon", False))
+        result = live.run(selected, workdir=args.get("workdir"), timeout=timeout, use_daemon=use_daemon)
 
         records = []
         for rec in result.get("records", []):
@@ -165,6 +167,7 @@ def build_kit() -> Kit:
                           "id": {"type": "string", "description": "单个能力 id（ids 的简写）"},
                           "timeout_s": {"type": "number", "description": "会话超时，默认 900"},
                           "workdir": {"type": "string", "description": "产物目录（可选）"},
+                          "use_daemon": {"type": "boolean", "description": "启用无头常驻 daemon 极速模式（省去 15s 冷启动）"},
                           "request_id": {"type": "string",
                                          "description": "幂等键：同 id 重试直接回放上次结果"}},
                       "additionalProperties": False},
@@ -220,5 +223,154 @@ def build_kit() -> Kit:
         caps_mod.CAPS, prefix=KIT_KEY, call=_call_cap,
         only=capcuration.NX, timeout_s=900.0,
         note="由能力自动生成"))
+
+    # ── Phase 2 & 3：无头常驻 Daemon / 拓扑寻址 / Feature Graph / .NET UF / 原生 CLI ──
+    def _daemon_call(method: str, params: dict, timeout_s: float = 300.0) -> dict:
+        try:
+            d = daemon_mod.get_default_daemon()
+            res = d.request(method, params, timeout=timeout_s)
+            return normalize(KIT_KEY, "daemon." + method, ok=True, reads=res)
+        except Exception as exc:  # noqa: BLE001
+            return normalize(KIT_KEY, "daemon." + method, ok=False, errors=[str(exc)])
+
+    def daemon_start(args: dict) -> dict:
+        try:
+            d = daemon_mod.get_default_daemon(workdir=args.get("workdir"))
+            res = d.start(startup_timeout=float(args.get("timeout_s") or 90.0))
+            return normalize(KIT_KEY, "daemon.start", ok=True, reads=res)
+        except Exception as exc:  # noqa: BLE001
+            return normalize(KIT_KEY, "daemon.start", ok=False, errors=[str(exc)])
+
+    def daemon_status(_args: dict) -> dict:
+        d = daemon_mod.get_default_daemon()
+        res = d.status()
+        return normalize(KIT_KEY, "daemon.status", ok=True, reads=res)
+
+    def daemon_stop(_args: dict) -> dict:
+        d = daemon_mod.get_default_daemon()
+        res = d.stop()
+        return normalize(KIT_KEY, "daemon.stop", ok=True, reads=res)
+
+    def daemon_feature_graph(args: dict) -> dict:
+        return _daemon_call(
+            "feature_graph",
+            {
+                "spec": args.get("spec") or {},
+                "use_active_part": bool(args.get("use_active_part", False)),
+                "atomic": bool(args.get("atomic", True)),
+                "workdir": args.get("workdir"),
+            },
+            timeout_s=float(args.get("timeout_s") or 300.0),
+        )
+
+    def daemon_session_op(args: dict) -> dict:
+        method = str(args.get("method") or "").strip()
+        allowed = {
+            "part_new", "part_open", "part_save", "part_close", "part_summary",
+            "inspect_topology", "resolve_topology", "list_expressions",
+            "set_expression", "undo", "ping",
+        }
+        if method not in allowed:
+            return normalize(
+                KIT_KEY, "daemon.session", ok=False,
+                errors=["不支持的会话方法 %r；可用：%s" % (method, ", ".join(sorted(allowed)))],
+            )
+        return _daemon_call(method, args.get("params") or {}, timeout_s=float(args.get("timeout_s") or 180.0))
+
+    def call_dotnet_uf(args: dict) -> dict:
+        try:
+            op = str(args.get("op") or "").strip()
+            res = dotnet_uf.run_uf(op, args.get("params") or {}, timeout=float(args.get("timeout_s") or 180.0))
+            return normalize(KIT_KEY, "dotnet_uf." + op, ok=bool(res.get("ok")), reads=res.get("reads") or res, seconds=res.get("seconds"))
+        except Exception as exc:  # noqa: BLE001
+            return normalize(KIT_KEY, "dotnet_uf", ok=False, errors=[str(exc)])
+
+    def call_cli_tool(args: dict) -> dict:
+        try:
+            tool = str(args.get("tool") or "").strip()
+            res = cli_tools.run_tool(tool, args.get("params") or {})
+            return normalize(KIT_KEY, "cli." + tool, ok=bool(res.get("ok")), reads=res, seconds=res.get("seconds"))
+        except Exception as exc:  # noqa: BLE001
+            return normalize(KIT_KEY, "cli", ok=False, errors=[str(exc)])
+
+    kit.add(ToolSpec(
+        "nx_daemon_start",
+        "启动或复用无头常驻 NX 2512 Daemon（一次性 ~12s 启动，后续建模/拓扑/表达式 50–300ms，绝不碰用户 ugraf.exe）。",
+        {"type": "object", "properties": {"workdir": {"type": "string"}, "timeout_s": {"type": "number"}}, "additionalProperties": False},
+        daemon_start, timeout_s=120,
+    ))
+    kit.add(ToolSpec(
+        "nx_daemon_status",
+        "查询无头常驻 NX Daemon 运行状态、端口、工作零件与已处理请求数。",
+        {"type": "object", "properties": {}, "additionalProperties": False},
+        daemon_status, timeout_s=30,
+    ))
+    kit.add(ToolSpec(
+        "nx_daemon_stop",
+        "优雅关闭无头常驻 NX Daemon（仅终止自己派生的 PID，不碰用户交互式 NX）。",
+        {"type": "object", "properties": {}, "additionalProperties": False},
+        daemon_stop, timeout_s=30,
+    ))
+    kit.add(ToolSpec(
+        "nx_feature_graph",
+        "在常驻 NX Daemon 中一次原子执行声明式 Feature Graph JSON（支持块/柱/沉头孔/草图/拉伸/布尔/语义选边倒圆倒角/抽壳/钣金/表达式/导出，失败自动 UndoMark 回滚）。",
+        {
+            "type": "object",
+            "properties": {
+                "spec": {"type": "object", "description": "Feature Graph JSON 规范"},
+                "use_active_part": {"type": "boolean"},
+                "atomic": {"type": "boolean"},
+                "workdir": {"type": "string"},
+                "timeout_s": {"type": "number"},
+            },
+            "required": ["spec"],
+            "additionalProperties": False,
+        },
+        daemon_feature_graph, timeout_s=360,
+    ))
+    kit.add(ToolSpec(
+        "nx_daemon_session",
+        "在常驻 NX Daemon 中执行毫秒级有状态操作（part_new/part_open/part_save/part_close/part_summary/inspect_topology/resolve_topology/list_expressions/set_expression/undo）。",
+        {
+            "type": "object",
+            "properties": {
+                "method": {"type": "string"},
+                "params": {"type": "object"},
+                "timeout_s": {"type": "number"},
+            },
+            "required": ["method"],
+            "additionalProperties": False,
+        },
+        daemon_session_op, timeout_s=240,
+    ))
+    kit.add(ToolSpec(
+        "nx_dotnet_uf",
+        "经 run_dotnet_nxopen.exe 调用 .NET NXOpen.UF 桥接器（ping/uf_modl_block/uf_clone_assembly 装配打包克隆/uf_part_inspect）。",
+        {
+            "type": "object",
+            "properties": {
+                "op": {"type": "string"},
+                "params": {"type": "object"},
+                "timeout_s": {"type": "number"},
+            },
+            "required": ["op"],
+            "additionalProperties": False,
+        },
+        call_dotnet_uf, timeout_s=240,
+    ))
+    kit.add(ToolSpec(
+        "nx_cli_tool",
+        "免启动 NX 调用原生 CLI 快速通道（available/ug_inspect/ug_check_part/step242/ug_clearance）。",
+        {
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string"},
+                "params": {"type": "object"},
+            },
+            "required": ["tool"],
+            "additionalProperties": False,
+        },
+        call_cli_tool, timeout_s=240,
+    ))
 
     return kit

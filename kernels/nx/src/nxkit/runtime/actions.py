@@ -499,6 +499,15 @@ def asm_two_components(params, workdir, rec):
     return reads
 
 
+def _step_def(proto: str) -> str | None:
+    base = os.environ.get("UGII_BASE_DIR", r"D:\Program Files\Siemens\DesigncenterNX2512")
+    p = {
+        "ap203": os.path.join(base, "STEP203UG", "ugstep203.def"),
+        "ap214": os.path.join(base, "STEP214UG", "ugstep214.def"),
+    }.get(proto)
+    return p if (p and os.path.isfile(p)) else None
+
+
 def _export(params, workdir, rec, kind):
     part = new_part("exp")
     make_block(part, 0, 0, 0, 100, 50, 20)
@@ -510,6 +519,25 @@ def _export(params, workdir, rec, kind):
     creator = (s.DexManager.CreateStepCreator() if kind == "step"
                else s.DexManager.CreateIgesCreator())
     try:
+        if kind == "step":
+            src_prt = os.path.join(workdir, "exp_src_step.prt")
+            if os.path.exists(src_prt):
+                os.remove(src_prt)
+            part.SaveAs(src_prt)
+            creator.ExportDestination = NXOpen.BaseCreator.ExportDestinationOption.NativeFileSystem
+            creator.ExportFrom = NXOpen.StepCreator.ExportFromOption.ExistingPart
+            creator.InputFile = src_prt
+            creator.ExportAs = NXOpen.StepCreator.ExportAsOption.Ap214
+            creator.ExportSolidsAndSurfacesAs = NXOpen.StepCreator.ExportSolidsAndSurfacesAsOption.Precise
+            creator.FileSaveFlag = False
+            creator.LayerMask = "1-256"
+            creator.ColorAndLayers = True
+            dfile = _step_def("ap214")
+            if dfile:
+                creator.SettingsFile = dfile
+            creator.ObjectTypes.Solids = True
+            creator.ObjectTypes.Surfaces = True
+            creator.ProcessHoldFlag = True
         creator.OutputFile = path
         creator.Commit()
     finally:
@@ -523,8 +551,11 @@ def _export(params, workdir, rec, kind):
              "igs": bool(exists and kind == "iges")}
     if os.path.exists(path):
         with open(path, "rb") as fh:
-            head = fh.read(200).decode("latin-1", "replace")
+            raw = fh.read()
+        head = raw[:200].decode("latin-1", "replace")
         reads["export_head"] = head.strip()[:12]
+        if kind == "step":
+            reads["has_brep"] = (b"MANIFOLD_SOLID_BREP" in raw) and (b"ADVANCED_FACE" in raw)
     _close_part(part)
     return reads
 
@@ -1113,16 +1144,30 @@ def pattern_circular(params, workdir, rec):
 def export_step_ap203(params, workdir, rec):
     part = new_part("st203")
     make_block(part, 0, 0, 0, 100, 50, 20)
+    src_prt = os.path.join(workdir, "st203_src.prt")
+    if os.path.exists(src_prt):
+        os.remove(src_prt)
+    part.SaveAs(src_prt)
     path = os.path.join(workdir, "export_ap203.step")
     if os.path.exists(path):
         os.remove(path)
     creator = session().DexManager.CreateStepCreator()
     try:
+        creator.ExportDestination = NXOpen.BaseCreator.ExportDestinationOption.NativeFileSystem
+        creator.ExportFrom = NXOpen.StepCreator.ExportFromOption.ExistingPart
+        creator.InputFile = src_prt
         creator.OutputFile = path
-        try:
-            creator.ExportAs = NXOpen.StepCreator.ExportAsOption.Ap203
-        except Exception:
-            pass
+        creator.ExportAs = NXOpen.StepCreator.ExportAsOption.Ap203
+        creator.ExportSolidsAndSurfacesAs = NXOpen.StepCreator.ExportSolidsAndSurfacesAsOption.Precise
+        creator.FileSaveFlag = False
+        creator.LayerMask = "1-256"
+        creator.ColorAndLayers = True
+        dfile = _step_def("ap203")
+        if dfile:
+            creator.SettingsFile = dfile
+        creator.ObjectTypes.Solids = True
+        creator.ObjectTypes.Surfaces = True
+        creator.ProcessHoldFlag = True
         creator.Commit()
     finally:
         try:
@@ -1130,12 +1175,13 @@ def export_step_ap203(params, workdir, rec):
         except Exception:
             pass
     exists = os.path.exists(path)
-    head = ""
+    text = ""
     if exists:
-        with open(path, "rb") as fh:
-            head = fh.read(12).decode("latin-1", "replace")
-    reads = {"export_ok": bool(exists and os.path.getsize(path) > 1000),
-             "export_head": head}
+        with open(path, "r", encoding="latin-1", errors="replace") as fh:
+            text = fh.read()
+    reads = {"export_ok": bool(exists and len(text) > 4000 and "MANIFOLD_SOLID_BREP" in text),
+             "export_head": text[:12],
+             "has_brep": "MANIFOLD_SOLID_BREP" in text}
     _close_part(part)
     return reads
 
@@ -2610,16 +2656,33 @@ def part_inch(params, workdir, rec):
 
 
 def export_step_ap214(params, workdir, rec):
-    """AP214 STEP（schema 里应出现 AUTOMOTIVE_DESIGN）。"""
+    """AP214 STEP（schema 含 AUTOMOTIVE_DESIGN 且含真实 MANIFOLD_SOLID_BREP）。"""
     part = new_part("st214")
     make_block(part, 0, 0, 0, 100, 50, 20)
+    src_prt = os.path.join(workdir, "st214_src.prt")
+    if os.path.exists(src_prt):
+        os.remove(src_prt)
+    part.SaveAs(src_prt)
     path = os.path.join(workdir, "export_ap214.step")
     if os.path.exists(path):
         os.remove(path)
     creator = session().DexManager.CreateStepCreator()
     try:
+        creator.ExportDestination = NXOpen.BaseCreator.ExportDestinationOption.NativeFileSystem
+        creator.ExportFrom = NXOpen.StepCreator.ExportFromOption.ExistingPart
+        creator.InputFile = src_prt
         creator.OutputFile = path
         creator.ExportAs = NXOpen.StepCreator.ExportAsOption.Ap214
+        creator.ExportSolidsAndSurfacesAs = NXOpen.StepCreator.ExportSolidsAndSurfacesAsOption.Precise
+        creator.FileSaveFlag = False
+        creator.LayerMask = "1-256"
+        creator.ColorAndLayers = True
+        dfile = _step_def("ap214")
+        if dfile:
+            creator.SettingsFile = dfile
+        creator.ObjectTypes.Solids = True
+        creator.ObjectTypes.Surfaces = True
+        creator.ProcessHoldFlag = True
         creator.Commit()
     finally:
         try:
@@ -2631,9 +2694,10 @@ def export_step_ap214(params, workdir, rec):
     if exists:
         with open(path, "r", encoding="latin-1", errors="replace") as fh:
             text = fh.read()
-    reads = {"export_ok": bool(exists and len(text) > 1000),
+    reads = {"export_ok": bool(exists and len(text) > 4000 and "MANIFOLD_SOLID_BREP" in text),
              "has_iso_header": "ISO-10303-21" in text,
-             "has_automotive_schema": "AUTOMOTIVE_DESIGN" in text.upper()}
+             "has_automotive_schema": "AUTOMOTIVE_DESIGN" in text.upper(),
+             "has_brep": "MANIFOLD_SOLID_BREP" in text}
     _close_part(part)
     return reads
 
@@ -4957,7 +5021,157 @@ def solid_move_body(params, workdir, rec):
     _close_part(part)
     return reads
 
+def solid_delete_body(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.solid_delete_body(params, workdir, rec)
+
+
+def sheet_metal_tab(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.sheet_metal_tab(params, workdir, rec)
+
+
+def sheet_metal_flange(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.sheet_metal_flange(params, workdir, rec)
+
+
+def sheet_metal_bend(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.sheet_metal_bend(params, workdir, rec)
+
+
+def sheet_metal_flat_pattern(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.sheet_metal_flat_pattern(params, workdir, rec)
+
+
+def cam_setup(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.cam_setup(params, workdir, rec)
+
+
+def cam_toolpath_clsf(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.cam_toolpath_clsf(params, workdir, rec)
+
+
+def drawing_section_view(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.drawing_section_view(params, workdir, rec)
+
+
+def asm_constraint_solve(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.asm_constraint_solve(params, workdir, rec)
+
+
+def sketch_point_on_curve(params, workdir, rec):
+    from . import phase_actions
+    return phase_actions.sketch_point_on_curve(params, workdir, rec)
+
+
+def drawing_detail_view(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.drawing_detail_view(params, workdir, rec)
+
+
+def drawing_note(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.drawing_note(params, workdir, rec)
+
+
+def drawing_balloon(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.drawing_balloon(params, workdir, rec)
+
+
+def drawing_gdt_fcf(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.drawing_gdt_fcf(params, workdir, rec)
+
+
+def drawing_parts_list(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.drawing_parts_list(params, workdir, rec)
+
+
+def export_pdf(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.export_pdf(params, workdir, rec)
+
+
+def asm_clearance_check(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.asm_clearance_check(params, workdir, rec)
+
+
+def validate_checkmate(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.validate_checkmate(params, workdir, rec)
+
+
+def pmi_note(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.pmi_note(params, workdir, rec)
+
+
+def export_step_ap242(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.export_step_ap242(params, workdir, rec)
+
+
+def inspect_preview_image(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.inspect_preview_image(params, workdir, rec)
+
+
+def structure_weld_frame(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.structure_weld_frame(params, workdir, rec)
+
+
+def cam_fbm_recognize(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.cam_fbm_recognize(params, workdir, rec)
+
+
+def cae_fem_mesh(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.cae_fem_mesh(params, workdir, rec)
+
+
+def sim_machine_channel_persist(params, workdir, rec):
+    from . import nsa_modules
+    return nsa_modules.sim_machine_channel_persist(params, workdir, rec)
+
+
 ACTIONS = {
+    "solid_delete_body": solid_delete_body,
+    "sheet_metal_tab": sheet_metal_tab,
+    "sheet_metal_flange": sheet_metal_flange,
+    "sheet_metal_bend": sheet_metal_bend,
+    "sheet_metal_flat_pattern": sheet_metal_flat_pattern,
+    "cam_setup": cam_setup,
+    "cam_toolpath_clsf": cam_toolpath_clsf,
+    "drawing_section_view": drawing_section_view,
+    "asm_constraint_solve": asm_constraint_solve,
+    "sketch_point_on_curve": sketch_point_on_curve,
+    "drawing_detail_view": drawing_detail_view,
+    "drawing_note": drawing_note,
+    "drawing_balloon": drawing_balloon,
+    "drawing_gdt_fcf": drawing_gdt_fcf,
+    "drawing_parts_list": drawing_parts_list,
+    "export_pdf": export_pdf,
+    "asm_clearance_check": asm_clearance_check,
+    "validate_checkmate": validate_checkmate,
+    "pmi_note": pmi_note,
+    "export_step_ap242": export_step_ap242,
+    "inspect_preview_image": inspect_preview_image,
+    "structure_weld_frame": structure_weld_frame,
+    "cam_fbm_recognize": cam_fbm_recognize,
+    "cae_fem_mesh": cae_fem_mesh,
+    "sim_machine_channel_persist": sim_machine_channel_persist,
     "solid_move_body": solid_move_body,
     "feature_text": feature_text,
     "curve_bridge": curve_bridge,

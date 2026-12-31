@@ -79,7 +79,11 @@ def test_actions_exist_for_every_cap() -> None:
 def test_every_cap_declares_license() -> None:
     for c in caps.CAPS:
         assert c.license, c.id
-        assert c.license in {"gateway", "solid_modeling", "drafting", "assemblies"}
+        assert c.license in {
+            "gateway", "solid_modeling", "drafting", "assemblies",
+            "nx_sheet_metal", "cam_base", "checkmate", "nx_masterfem",
+            "nx_isv_mtb",
+        }
 
 
 def test_license_dat_parses() -> None:

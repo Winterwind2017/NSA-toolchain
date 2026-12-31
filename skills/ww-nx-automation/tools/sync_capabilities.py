@@ -28,22 +28,20 @@ KERNEL_REPO = "https://github.com/Winterwind2017/nxkit"
 
 GROUP_LABEL = {
     "part": "部件", "solid": "实体", "boolean": "布尔", "curve": "曲线",
-    "feature": "特征（拉伸）", "assembly": "装配", "drawing": "制图",
-    "attr": "属性", "measure": "测量", "inspect": "拓扑检查",
+    "feature": "特征", "sketch": "草图", "surface": "曲面",
+    "sheet_metal": "钣金", "structure": "结构焊接",
+    "assembly": "装配", "drawing": "制图",
+    "attr": "属性", "measure": "测量", "inspect": "拓扑与预览",
+    "validate": "Check-Mate 体检", "pmi": "3D PMI / MBD",
     "export": "导出", "file": "文件",
+    "cam": "CAM 加工与 FBM", "cae": "CAE 有限元网格", "sim": "机床运动学 SIM",
 }
 
-# 与 docs/UNSUPPORTED.md 对应：还没打通的能力（技能里"别试这些"用）
+# 与 docs/UNSUPPORTED.md 对应：残余未打通的能力（技能里"别试这些"用）
 PENDING = [
-    ("sketch.slope", "报 Unable to create sketch geometric constraint"),
-    ("sketch.point_on_curve", "约束能建但几何不动（无 Solve 触发）"),
-    ("solid.delete_body", "BodyToDelete/BodyToKeep 运行时是 None，Commit 报 Missing target body"),
-    ("cam.setup", "dead: 模板名全返回 None、CAMSetup 抛 1345023、CAMDataManager 只有曲线 builder"),
-    ("cae.mesh", "NXOpen.CAE 绑定大、解算慢，未开始"),
-    ("asm.constraints", "约束+参考能建，状态停在 NewlyCreated；CreateConstraintReference 参数顺序与文档相反"),
-    ("sketch.constraints", "重合/水平/竖直/等长/垂直/固定已通；相切/中点/共线未验证"),
-    ("sketch.constant_length", "CreateConstantLengthConstraint 报 Unable to create sketch geometric constraint"),
-    ("drawing.section_view", "三条入口都不通：无 SectionLines、无 SectionLine 创建、SectionInView 提交为 None"),
+    ("sketch.slope", "传统 CreateSlopeConstraint 在 journal 下报 Unable to create sketch geometric constraint"),
+    ("sketch.constant_angle", "CreateConstantAngleConstraint 在 journal 下报 Unable to create sketch geometric constraint"),
+    ("sketch.constant_length", "CreateConstantLengthConstraint 报 Unable to create sketch geometric constraint（可用 sketch.equal_length 或尺寸表达式替代）"),
 ]
 
 
